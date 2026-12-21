@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
 
+from . import trials
 from .backends import namespace
 from .bridge import Bridge, available
 from .catalog import Catalog, field
@@ -211,6 +212,9 @@ class Studio(BoundRouter):
             if self._file.exists()
             else defaults
         )
+        self._trials = saved.get("trials", {})
+        self._trial_writes = {}
+        self._revision = saved.get("revision")
         super().__init__({}, scope, True, "cma/local")
         try:
             self._connect("cma", {}, False, save=False)
@@ -226,6 +230,7 @@ class Studio(BoundRouter):
                 except Exception:
                     self._profiles[name] = p
                     self._warnings.append(name)
+            trials.restore(self)
             # Never silently reroute a saved write to a different store.
             self._default = (
                 saved["default"] if saved["default"] in self._routes else None
@@ -271,7 +276,7 @@ class Studio(BoundRouter):
         # Never recommend a different database from the one the user selected.
         provider = (self._default or "").partition("/")[0]
         self._auto = None
-        if provider and provider != "cma":
+        if provider and provider + "/native" in self._routes:
             self._auto = AutoPolicy(
                 offers={
                     provider + "/native": {"quality": 0.5},
@@ -307,7 +312,10 @@ class Studio(BoundRouter):
                 raise
             return data
 
-    def _save(self, profiles, default, reset=()):
+    def _save(self, profiles, default, reset=(), *, trials=None):
+        from uuid import uuid4
+
+        revision = uuid4().hex
         ratings = {
             k: v for k, v in self._ratings.items() if k.partition("/")[0] not in reset
         }
@@ -315,13 +323,33 @@ class Studio(BoundRouter):
             path = Path(tmp) / "state"
             path.write_text(
                 json.dumps(
-                    {"profiles": profiles, "default": default, "ratings": ratings},
+                    {
+                        "profiles": profiles,
+                        "default": default,
+                        "ratings": ratings,
+                        "trials": self._trials if trials is None else trials,
+                        "revision": revision,
+                    },
                     ensure_ascii=False,
                 ),
                 "utf8",
             )
             path.chmod(0o600)
-            os.replace(path, self._file)
+            # Avoid losing another Studio's newly created branch on stale saves.
+            with self._file.with_suffix(".lock").open("a+b") as lock:
+                if os.name == "posix":
+                    import fcntl
+
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                current = (
+                    json.loads(self._file.read_text("utf8"))
+                    if self._file.exists()
+                    else {}
+                )
+                if current.get("revision") != self._revision:
+                    raise ValueError("Workspace changed. Reopen Studio.")
+                os.replace(path, self._file)
+                self._revision = revision
 
     def _open(self, name, opts):
         if name in self._bridges:
@@ -545,7 +573,7 @@ class Studio(BoundRouter):
             if self._closed or engine != self._default or engine not in self._routes:
                 raise PermissionError("Select the active engine")
             user, thread = self._scope
-            if engine == "cma/local":
+            if engine.endswith("/local"):
                 return export_workspace(
                     self._routes[engine].client, grants=[Access(user, (thread,), True)]
                 )
@@ -560,7 +588,9 @@ class Studio(BoundRouter):
                 thread_id=thread,
                 query=query,
                 limit=64,
-                instance=self._profiles[name]["instance"],
+                instance=name
+                if name in self._trials
+                else self._profiles[name]["instance"],
             ).dumps()
 
     def pmm(self, action, **options):
@@ -597,6 +627,17 @@ class Studio(BoundRouter):
                 return {"facts": len(data["results"])}
             return restore_workspace(store, raw, grants=[Access(user, (thread,), True)])
 
+    def migrate(self, action, **options):
+        with self._guard:
+            if self._closed:
+                raise ValueError("Closed studio")
+            fn = {
+                "preview": trials.plan,
+                "apply": trials.apply,
+                "rollback": trials.rollback,
+            }[action]
+            return fn(self, **options)
+
     def diagnose(self, action="scan", *, file=None, review_id=None):
         with self._guard:
             if self._closed:
@@ -619,6 +660,8 @@ class Studio(BoundRouter):
                 conflicts=list(self._conflicts),
                 project_check=self._project_check,
                 health=self._doctor.report(self),
+                trials=trials.history(self),
+                targets=trials.local_targets(self),
                 ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],
@@ -645,6 +688,9 @@ class Studio(BoundRouter):
             except Exception:
                 self._doctor.unconfirmed[key] += 1
                 raise
+            name = key.partition("/")[0]
+            if name in self._trials:
+                self._trial_writes[name] = self._trial_writes.get(name, 0) + 1
             if self._doctor.record(key, args[1]):
                 result["routing"]["repeated_submission"] = True
             return result

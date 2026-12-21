@@ -34,6 +34,16 @@ class Repair(BaseModel):
     review_id: str | None = Field(None, min_length=64, max_length=64)
 
 
+class Transfer(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    source: str = Field(min_length=1, max_length=127)
+    target: str | None = Field(None, min_length=1, max_length=127)
+    query: str | None = Field(None, max_length=8192)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+    selected: list[str] | None = Field(None, min_length=1, max_length=64)
+    approve: bool | None = None
+
+
 class StudioRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=127)
@@ -111,6 +121,20 @@ def create_studio(studio, admin_token, *, client_token=None):
         except (ValueError, OSError, RecursionError):
             raise HTTPException(
                 409, "配置已变化、无法安全写入或撤销已过期。请重新检查。"
+            ) from None
+
+    @app.post("/studio/migrate/{action}", dependencies=[Depends(admin)])
+    def migrate(action: str, body: Transfer):
+        try:
+            return studio.migrate(action, **body.model_dump(exclude_none=True))
+        except (ValueError, KeyError, TypeError, PermissionError):
+            raise HTTPException(
+                409,
+                "无法确认这次迁移。请检查连接、查询范围和冲突选择，再重新预览。已有副本可在迁移记录中查看。",
+            ) from None
+        except Exception:
+            raise HTTPException(
+                502, "读取或验证失败。请检查引擎状态并刷新迁移记录，原库未被改写。"
             ) from None
 
     @app.post("/studio/{action}", dependencies=[Depends(admin)])

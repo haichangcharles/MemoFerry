@@ -87,3 +87,103 @@ class Workspace(unittest.TestCase):
                 )
                 self.assertEqual(r.status_code, code)
                 self.assertNotIn("TOKEN_FIXTURE", r.text)
+
+    def seed(self):
+        s = self.s
+        s.add("Atlas.color=red")
+        s.add("Atlas owner Iris")
+        s.configure("otter", {}, hybrid=True)
+        s.add("Atlas.color=black")
+        s.add("Atlas owner Iris")
+        return dict(source="otter/cma", target="cma/local")
+
+    def approve(self, **args):
+        r = self.s.migrate("preview", **args)
+        return dict(
+            args,
+            approve=True,
+            review_id=r["review_id"],
+            selected=[row["ref"] for row in r["rows"] if "source" in row["sides"]],
+        )
+
+    def test_roundtrip(self):
+        s = self.s
+        args = self.seed()
+        r = s.migrate("preview", **args)
+        self.assertEqual((r["duplicates"], r["conflicts"]), (1, 1))
+        choices = self.approve(**args)
+        with self.assertRaises(ValueError):
+            s.migrate("apply", **dict(choices, approve=False))
+        with self.assertRaises(ValueError):
+            s.migrate("apply", **dict(choices, selected=[x["ref"] for x in r["rows"]]))
+        result = s.migrate("apply", **choices)
+        branch = result["default"]
+        self.assertTrue(branch.endswith("/local"))
+        s.add("Atlas updated after migration")
+        self.assertEqual(
+            {r["memory"] for r in s.get_all()["results"]},
+            {"Atlas.color=black", "Atlas owner Iris", "Atlas updated after migration"},
+        )
+        self.assertIn("red", s.search("Atlas", engine="cma/local")["context"])
+        self.assertEqual(s.migrate("rollback", source=branch)["default"], "otter/cma")
+        self.assertEqual(len(s.get_all(engine="otter/native")["results"]), 2)
+        with self.assertRaises(ValueError):
+            s.migrate("apply", **choices)
+        s.close()
+        resumed = self.new()
+        self.assertEqual(resumed.catalog()["default"], "otter/cma")
+        resumed.select(branch)
+        self.assertIn("updated", resumed.search("Atlas")["context"])
+        self.assertEqual(
+            resumed.migrate("rollback", source=branch)["default"], "otter/cma"
+        )
+
+    def test_reverse_copy_and_failure(self):
+        from unittest.mock import patch
+
+        s = self.s
+        self.seed()
+        s.select("cma/local")
+        choices = self.approve(source="cma/local", target="otter/native")
+        with patch.object(s, "_save", side_effect=OSError):
+            with self.assertRaises(OSError):
+                s.migrate("apply", **choices)
+        self.assertFalse(s.state()["trials"])
+        self.assertFalse(list(s.root.glob("trials/*/trial-*")))
+        out = s.migrate("apply", **choices)
+        trial = out["trials"][0]
+        self.assertEqual(len(s.get_all()["results"]), 2)
+        s.select(trial["name"] + "/cma")
+        self.assertIn("red", s.search("Atlas")["context"])
+        s.migrate("rollback", source=s.catalog()["default"])
+        self.assertEqual(s.catalog()["default"], "cma/local")
+
+    def test_stale_and_scope(self):
+        s = self.s
+        args = self.seed()
+        c = self.approve(**args)
+        s.add("late arrival", engine="cma/local")
+        with self.assertRaises(ValueError):
+            s.migrate("apply", **c)
+        c = self.approve(**args)
+        stale = self.new()
+        s.migrate("apply", **c)
+        with self.assertRaises(ValueError):
+            stale.select("cma/local")
+        with Studio(s.root, thread_id="different") as other:
+            self.assertFalse(other.state()["trials"])
+            with self.assertRaises(PermissionError):
+                other.get_all(engine=s.catalog()["default"])
+        s.disconnect("otter")
+        self.assertFalse(s.state()["trials"][0]["can_return"])
+        with self.assertRaises(ValueError):
+            s.migrate("rollback", source=s.catalog()["default"])
+
+    def test_expiring(self):
+        self.seed()
+        self.s._routes["cma/local"].client.add(
+            "sensitive deadline", user_id="local", ttl=60
+        )
+        r = self.s.migrate("preview", source="otter/cma", target="cma/local")
+        self.assertEqual(r["excluded"], 1)
+        self.assertNotIn("sensitive", str(r))

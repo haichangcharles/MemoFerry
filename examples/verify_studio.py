@@ -208,7 +208,7 @@ def exercise_pmm(page):
     )
 
 
-def main():
+def main(exercise=exercise):
     p = argparse.ArgumentParser()
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--browser")

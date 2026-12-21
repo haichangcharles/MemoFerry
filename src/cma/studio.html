@@ -62,6 +62,15 @@ dialog::backdrop{background:#112b3170}
 .tool button{font-size:14px;padding:7px 12px}
 #healthBody p{font-size:14px}
 .warn{color:#8c4513}
+.factList{max-height:310px;overflow:auto;margin:10px 0}
+.check{display:flex;align-items:flex-start;gap:9px;min-width:0;font-size:14px}
+.check input{flex:0 0 auto}
+.check span{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.factList label{padding:10px;background:#f4f8f6;border-radius:8px;cursor:pointer}
+#undoPane{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0;padding:12px;background:#e3f3ec;border-radius:9px}
+#undoPane small{flex:1 1 240px}#undoPane button{overflow-wrap:anywhere}
+#past h3{margin-top:16px}
+#route{overflow-wrap:anywhere;max-width:100%}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
 </style>
@@ -77,7 +86,7 @@ dialog::backdrop{background:#112b3170}
 <div class="row title"><div><div class="eyebrow">当前引擎</div><h1 id="current"></h1></div>
 <button id="hybrid" aria-pressed="false">CMA 混合</button></div>
 <div id="using"><span class="pill" id="route"></span><small id="usage"></small></div>
-<p id="mode"></p>
+<p id="mode"></p><div id="undoPane" hidden></div>
 <div id="learning" hidden><label><input type="checkbox" id="smart"> 根据反馈自动选择原生或混合</label><p><small id="scores"></small></p><br></div>
 <form id="search"><input id="query" required maxlength="8192" aria-label="检索记忆" placeholder="查找一条记忆…"><button class="primary" id="submit">检索</button></form>
 <div id="result" hidden><small id="receipt"></small><div id="evidence"></div>
@@ -106,6 +115,24 @@ dialog::backdrop{background:#112b3170}
 <small>仅生成本地文件。任何远端写入都需要单独操作。</small>
 </form></details></details>
 </section>
+<details class="tool" id="move">
+<summary>跨引擎迁移与回退</summary>
+<p id="from"></p>
+<div id="moveForm">
+<label>用哪个引擎创建副本<select id="to"></select></label>
+<label>限定检索范围<input id="subset" maxlength="8192" placeholder="可选，例如 Atlas"></label>
+<small id="boundary"></small>
+<p><button id="previewMove">预览两个库</button></p>
+<div id="selection" hidden>
+<div class="row"><strong id="previewCounts"></strong><small id="excluded"></small></div>
+<p>副本只保留勾选的文本。相同文本合并，按“键=值”标记可能的冲突。请手动检查其余分歧。</p>
+<div id="choices" class="factList"></div>
+<label class="check"><input type="checkbox" id="permitMove">我有权复制这些内容，理解副本不继承权限、历史、角色和依赖。</label>
+<button class="primary" id="applyMove" disabled>验证并切换</button>
+</div>
+</div>
+<div id="past"></div>
+</details>
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
 <div id="healthBody"></div></details>
@@ -161,6 +188,9 @@ function lock(){
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
+ resetMove();$('move').open=false
+ for(const k of ['past','to','from','undoPane','boundary'])$(k).replaceChildren()
+ $('subset').value=''
  $('healthBody').textContent='';$('healthTitle').textContent='';$('health').open=false
  $('goal').value='all';clearOutput();notice('')
 }
@@ -221,6 +251,112 @@ function rate(helpful){
 }
 $('yes').onclick=()=>rate(true)
 $('no').onclick=()=>rate(false)
+let migration=null
+const trialName=t=>t.target+' 副本 · '+t.name.slice(6,12)
+function display(route){
+ if(!route)return '未选择'
+ const t=state.trials.find(x=>route.startsWith(x.name+'/'))
+ return t?trialName(t)+(route.endsWith('/cma')?' · 混合':''):route
+}
+function resetMove(){
+ migration=null;$('selection').hidden=true;$('choices').replaceChildren();$('applyMove').disabled=true
+ $('permitMove').checked=false;$('previewCounts').textContent='';$('excluded').textContent=''
+}
+function moveScope(){
+ resetMove()
+ const route=state.default
+ const needs=r=>!state.engines[r?.replace(/\/cma$/,'/native')]?.operations.includes('get_all')
+ const required=needs(route)||needs($('to').value)
+ $('subset').required=required
+ $('subset').placeholder=required?'必填，例如 Atlas':'留空读取列表，超过 64 条请限定检索范围'
+ $('boundary').textContent=(required?'有引擎仅支持检索。':'')+'填写查询会在两个库各取最多 64 条匹配记录。确认时会重新读取，远端引擎可能收费。'
+}
+function historyPanel(){
+ const src=state.default, name=src?.split('/')[0]
+ const active=state.trials.find(t=>t.name===name)
+ $('to').replaceChildren()
+ for(const target of state.targets){
+  if(target.split('/')[0]===name)continue
+  const o=el('option',display(target));o.value=target;$('to').append(o)
+ }
+ $('subset').value=''
+ $('moveForm').hidden=!src||!$('to').value
+ $('from').textContent=!src?'先选择来源引擎。':$('to').value?'来源 · '+display(src)+'。将建立独立本地副本，两个原库都保留。':'先在引擎市场启用 Otter 或 agmem。'
+ moveScope()
+ const past=$('past');past.replaceChildren()
+ if(state.trials.length)past.append(el('h3','迁移记录'))
+ for(const t of state.trials){
+  const r=el('div','','row')
+  r.append(el('small',display(t.source)+' → '+trialName(t)+' · '+t.copied+' 条 · '+new Date(t.created).toLocaleString()))
+  if(!t.available)r.append(el('small','副本暂不可用，请检查本地数据和版本。','warn'))
+  else if(t.name!==name)r.append(button('打开副本',()=>choose(t.route)))
+  else r.append(el('small','正在使用','pill'))
+  past.append(r)
+ }
+ const pane=$('undoPane')
+ pane.hidden=!active;pane.replaceChildren()
+ if(active){
+  pane.append(el('small','副本创建时 '+active.copied+' 条 · 本次运行新增写入 '+active.writes+' 次。回退后新写入保留在副本，可在迁移记录中重新打开。'))
+  if(active.can_return)pane.append(button('回退至 '+display(active.source),()=>{
+   if(!confirm('恢复到 '+display(active.source)+'？副本及其后续写入将保留，原库不会自动合并这些变化。'))return
+   run(async()=>{
+    const data=await api('/studio/migrate/rollback',{source:src})
+    return ()=>{show(data);notice('已切回 '+display(data.default)+'。副本仍可打开。')}
+   })
+  }))
+  else pane.append(el('small','原连接已断开或身份有变化，请核对后手动选择原库。','warn'))
+ }
+}
+function checked(box){return Array.from($(box).querySelectorAll('input:checked'),i=>i.value)}
+function validateMove(){
+ const rows=migration?.rows||[],refs=checked('choices'),chosen=rows.filter(x=>refs.includes(x.ref))
+ const keys=chosen.map(x=>x.key).filter(Boolean)
+ const error=chosen.length>64?'请缩小至 64 条':!chosen.some(x=>x.sides.includes('source'))?'至少选择一条来源记录':new Set(keys).size<keys.length?'同一个键只能选择一项':''
+ $('applyMove').disabled=!!error||!$('permitMove').checked
+ $('applyMove').textContent=error||'验证并切换 · '+chosen.length+' 条'
+}
+$('to').onchange=moveScope
+$('subset').oninput=resetMove
+$('permitMove').onchange=validateMove
+$('previewMove').onclick=()=>{
+ resetMove()
+ if(!$('subset').reportValidity())return
+ const input={source:state.default,target:$('to').value,query:$('subset').value.trim()}
+ if($('subset').required&&!input.query){$('subset').focus();return}
+ run(async()=>{
+  const data=await api('/studio/migrate/preview',input)
+  return ()=>{
+   migration={...input,...data}
+   $('selection').hidden=false
+   $('previewCounts').textContent='来源 '+data.counts[0]+' · 目标 '+data.counts[1]+' · 重复 '+data.duplicates+' · 冲突 '+data.conflicts
+   $('excluded').textContent='已排除 '+data.excluded+' 条受限或失效记录 · 上游完整性未知'
+   for(const row of [...data.rows].sort((a,b)=>Number(b.conflict)-Number(a.conflict))){
+    const line=el('label','','check'),i=el('input','')
+    i.type='checkbox';i.value=row.ref;i.checked=!row.conflict
+    const side=row.sides.length>1?'两库共有':row.sides.includes('source')?'来源':'目标'
+    const text=el('span','')
+    text.append(el('small',side+(row.conflict?' · 冲突，至多选一条':''),row.conflict?'warn':''),document.createTextNode(row.text))
+    i.onchange=()=>{if(i.checked&&row.conflict){
+     const peers=data.rows.filter(x=>x.key===row.key&&x.ref!==row.ref)
+     for(const c of $('choices').querySelectorAll('input'))if(peers.some(x=>x.ref===c.value))c.checked=false
+    }$('permitMove').checked=false;validateMove()}
+    line.append(i,text);$('choices').append(line)
+   }
+   validateMove()
+  }
+ })
+}
+$('applyMove').onclick=()=>{
+ if(!migration||!$('permitMove').checked)return
+ const {source,target,query,review_id}=migration
+ const body={source,target,query,review_id,approve:true,selected:checked('choices')}
+ resetMove()
+ run(async()=>{
+  const data=await api('/studio/migrate/apply',body)
+  return ()=>{show(data);notice('已逐条核对并切换到 '+display(data.default)+'。两个原库均保留。');$('current').scrollIntoView({block:'center'})}
+ })
+}
+
 function doctorPanel(data){
  const audit=data.project_check,h=data.health,box=$('healthBody')
  box.replaceChildren()
@@ -260,17 +396,19 @@ function show(data){
  doctorPanel(data)
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
  const cur=data.cards.find(c=>c.name===selected)
- $('current').textContent=cur?.title||'选择一个引擎'
+ const trial=data.trials.find(t=>t.name===selected),local=active?.endsWith('/local')
+ $('current').textContent=trial?trialName(trial):cur?.title||'选择一个引擎'
+ historyPanel()
  $('route').textContent=active||'未选择'
- $('hybrid').hidden=!active||selected==='cma'
+ $('hybrid').hidden=!active||local
  $('hybrid').setAttribute('aria-pressed',String(!!mixed))
  $('hybrid').onclick=()=>choose(selected+(mixed?'/native':'/cma'))
  $('smart').onchange=()=>{$('hybrid').disabled=$('smart').checked;clearOutput()}
- $('mode').textContent=!active?'选择已连接的引擎或在下方添加。':mixed?'先从当前引擎召回，再由 CMA 筛选有效记录并编译上下文。':selected==='cma'?'保存在本机，支持版本与依赖管理。':'直接使用当前引擎返回的结果。'
+ $('mode').textContent=!active?'选择已连接的引擎或在下方添加。':mixed?'先从当前引擎召回，再由 CMA 筛选有效记录并编译上下文。':local?'保存在本机，支持版本与依赖管理。':'直接使用当前引擎返回的结果。'
  $('save').hidden=!data.engines[active]?.operations.includes('add')
  $('transfer').open=false;$('transfer').hidden=!active;$('archive').value=''
- $('backupHelp').textContent=selected==='cma'?'导出当前用户和线程的全部版本、状态、事件、依赖和向量。文件包含历史隐私数据，请妥善保管。':'按输入框中的查询重新检索原生引擎，导出最多 64 条当前事实。切到 CMA 后可导入。此操作可能产生检索费用。'
- $('download').textContent=selected==='cma'?'导出完整归档':'导出当前事实'
+ $('backupHelp').textContent=local?'导出当前用户和线程的全部版本、状态、事件、依赖和向量。文件包含历史隐私数据，请妥善保管。':'按输入框中的查询重新检索原生引擎，导出最多 64 条当前事实。切到 CMA 后可导入。此操作可能产生检索费用。'
+ $('download').textContent=local?'导出完整归档':'导出当前事实'
  resetPmm();$('pmm').hidden=selected!=='cma'
  $('load').hidden=selected!=='cma'
  $('save').open=false;$('text').value=''
@@ -372,14 +510,14 @@ $('write').onsubmit=e=>{
  run(async()=>{
   const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
   const info=await api('/studio').catch(()=>null)
-  return ()=>{if(info)doctorPanel(info);clearOutput();$('text').value='';$('save').open=false
+  return ()=>{if(info){doctorPanel(info);state=info;historyPanel()}clearOutput();$('text').value='';$('save').open=false
    if(r.routing.repeated_submission){$('health').open=true;notice(r.routing.engine+' 已接受相同文本，检查 Memory Doctor 后再提交。',true);return}
    notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
  })
 }
 $('download').onclick=()=>run(async()=>{
  const name=state.default
- if(name!=='cma/local'&&!$('query').value.trim())throw Error('先在检索框填写要迁移的查询。')
+ if(!name.endsWith('/local')&&!$('query').value.trim())throw Error('先在检索框填写要迁移的查询。')
  const result=await api('/studio/export',{name,values:{query:$('query').value}})
  return ()=>{
   const a=el('a',''),url=URL.createObjectURL(new Blob([result.archive],{type:'application/json'}))

@@ -1,6 +1,6 @@
 # 把独立算法接到 OpenCMAmemory
 
-适用于 SDK 0.19.0，Reader API 1，SQLite schema 3，导出格式 cma.history.v1。四者分别版本化。算法版本由提供方声明。升级 SDK 不会自动启用新算法。SDK 的 Memory 默认策略仍是 r33。
+适用于 SDK 0.19–0.20，Reader API 1。普通历史使用 SQLite schema 3、导出格式 cma.history.v1。启用新能力前阅读[托管数据兼容规则](context-plan.md)。四者分别版本化。算法版本由提供方声明。升级 SDK 不会自动启用新算法。SDK 的 Memory 默认策略仍是 r33。
 
 ## 先跑独立插件
 
@@ -67,9 +67,9 @@ python -m unittest discover -s tests
 
 ```bash
 python -m venv .venv-old
-.venv-old/bin/python -m pip install packages/0.18.0/*.whl
+.venv-old/bin/python -m pip install packages/0.19.0/*.whl
 python -m venv .venv-new
-.venv-new/bin/python -m pip install packages/0.19.0/*.whl
+.venv-new/bin/python -m pip install packages/0.20.0/*.whl
 .venv-new/bin/python examples/verify_upgrade.py .venv-old/bin/python
 ```
 

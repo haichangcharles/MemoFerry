@@ -18,7 +18,18 @@ SCOPES = [
 def exercise(action, db):
     from cma import Memory
 
+    if action == "guard":
+        try:
+            with Memory(db):
+                return {"rejected": False}
+        except ValueError as exc:
+            if "newer memory database" not in str(exc):
+                raise
+            return {"rejected": True}
     with Memory(db) as m:
+        if action == "managed":
+            m.add("temporary", key="managed", ttl=60, **SCOPES[0])
+            return {"format": m.export(**SCOPES[0])["format"]}
         if action == "seed":
             for i, scope in enumerate(SCOPES):
                 for color in ("red", "blue", "black"):
@@ -90,7 +101,15 @@ def verify(old_python):
         rollback = run(old_python, "read")
         if any(written[k] != rollback[k] for k in ("exports", "views")):
             raise RuntimeError("Rollback changed scoped history or reader output")
+        guarded = None
+        if old["sdk"].startswith(("0.18.", "0.19.")):
+            if run(sys.executable, "managed")["format"] != "cma.history.v2":
+                raise RuntimeError("Missing managed export")
+            guarded = run(old_python, "guard")["rejected"]
+            if not guarded:
+                raise RuntimeError("Old store ignored managed lifecycle")
         return dict(
+            managed_downgrade_blocked=guarded,
             old=old["sdk"],
             new=new["sdk"],
             scopes=len(SCOPES),

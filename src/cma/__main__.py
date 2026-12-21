@@ -21,11 +21,14 @@ def main(argv=None):
     upsert = subs.add_parser("upsert")
     upsert.add_argument("text")
     upsert.add_argument("--key", required=True)
+    add.add_argument("--ttl", type=float)
+    upsert.add_argument("--ttl", type=float)
     upsert.add_argument("--metadata", type=json.loads)
     upsert.add_argument("--expected-revision", type=int)
     imp = subs.add_parser("import-mem0", help="Read one scoped JSON page from stdin")
     imp.add_argument("--agent-id")
     imp.add_argument("--run-id")
+    imp.add_argument("--preserve-expiry", action="store_true")
     imp.add_argument("--on-conflict", choices=("error", "replace"), default="error")
     search = subs.add_parser("search")
     search.add_argument("query")
@@ -67,12 +70,13 @@ def main(argv=None):
             if args.action in ("add", "update", "upsert"):
                 body = sys.stdin.read().rstrip("\n") if args.text == "-" else args.text
                 if args.action == "add":
-                    out = memory.add(body, key=args.key, **scope)
+                    out = memory.add(body, key=args.key, ttl=args.ttl, **scope)
                 elif args.action == "upsert":
                     out = memory.upsert(
                         body,
                         key=args.key,
                         metadata=args.metadata,
+                        ttl=args.ttl,
                         expected_revision=args.expected_revision,
                         **scope,
                     )
@@ -86,6 +90,7 @@ def main(argv=None):
                     agent_id=args.agent_id,
                     run_id=args.run_id,
                     on_conflict=args.on_conflict,
+                    preserve_expiry=args.preserve_expiry,
                     **scope,
                 )
             elif args.action in ("search", "compare"):

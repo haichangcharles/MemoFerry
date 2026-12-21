@@ -4,3 +4,4 @@ prune examples/reader_plugin/build
 recursive-include tests *.py
 recursive-include docs *.md
 prune examples/writer_plugin/build
+include Dockerfile .dockerignore compose.yaml

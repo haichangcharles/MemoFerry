@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0
+
+- Add Writer API 1 and Context Plan 1 with explicit scope binding, dry runs, revision guards and atomic changes across threads.
+- Add lifecycle controls, strong and reference edges, expiry, feedback, read tracing and a browser-based Context Map. Scope exports include lifecycle data when needed. Expiring Mem0 facts require explicit opt-in and a verifiable deadline.
+- Support optional native PostgreSQL storage, pgvector, sqlite-vec, OpenAI and Ollama clients, local feature embeddings and a LangGraph node.
+- Supply FastAPI and stdio MCP entry points, Docker Compose, package checks and two-version replay. No required dependency change. R33 remains the default.
+- Close legacy processes before upgrading. Managed features use schema 4 and cannot be read with 0.18 or 0.19. Ordinary histories remain compatible with schema 3. Review strong-dependency deletion semantics before creating graph links.
+
 ## 0.19.0
 
 - Add versioned reader plugins, pinned entry points, scoped source revisions, optional per-source explanations, same-snapshot comparison and explicit fallback.

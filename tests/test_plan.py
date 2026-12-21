@@ -161,6 +161,17 @@ class Plans(TestCase):
 
         self.assertRaises(ValueError, self.m.propose_plan, "x", planner=planner, **a)
 
+    def test_missing_lifecycle_table_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "broken.db"
+            with Memory(path) as m:
+                m.add("private", **s, ttl=60)
+            with sqlite3.connect(path) as db:
+                db.execute("DROP TABLE cma_states")
+            db.close()
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                Memory(path)
+
     def test_managed_schema_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "m.db"

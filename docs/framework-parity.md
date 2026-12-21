@@ -1,13 +1,13 @@
 # 开源记忆框架的接口对照与复用
 
-范围为 OpenCMAmemory 0.19.0 的本地 Python SDK。下表比对公开文档、数据结构与本仓库测试，未在其他系统上跑模型或质量评测。
+范围为 OpenCMAmemory 0.20.0 的本地 Python SDK。下表比对公开文档、数据结构与本仓库测试，未在其他系统上跑模型或质量评测。
 
 | 参考实现 | 复用或适配 | 仍有的差距 |
 |---|---|---|
 | [Mem0 异步接口](https://docs.mem0.ai/open-source/features/async-memory) 与 [元数据过滤](https://docs.mem0.ai/open-source/features/metadata-filtering) | AsyncMemory 与同步接口共用存储和读取规则。where 在取前 K 条、嵌入、投影之前生效。 | 单句柄串行。仅支持顶层标量等值且全部满足。需要范围、集合、嵌套逻辑时应专门扩展。 |
-| [Mem0 Python 源码](https://github.com/mem0ai/mem0/blob/main/mem0/memory/main.py) 的 get_all | 支持离线逐页导入可核验用户范围的文本事实。保留来源、标识和时间，重复导入相同内容无新增。 | 仅处理明确的记录子集。缺少实时同步、过期调度、代理独占记忆和完整事件历史。 |
+| [Mem0 Python 源码](https://github.com/mem0ai/mem0/blob/main/mem0/memory/main.py) 的 get_all | 支持离线逐页导入可核验用户范围的文本事实。保留来源、标识和时间，重复导入相同内容无新增。 | 仅处理明确的记录子集。缺少实时同步、上游删除同步、代理独占记忆和完整事件历史。 |
 | [Hindsight 文档标识和更新](https://hindsight.ai/oss/developer/api/retain) | 借鉴稳定来源标识。upsert 用用户、线程和 key 定位同一项，保留历史修订，支持预期修订号。 | 本地以一项事实为单位。未实现整份文档重提取及多个派生事实的联动更新。 |
-| [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence) 与 [长期记忆命名空间](https://docs.langchain.com/oss/python/langchain/long-term-memory) | 保留外部运行状态与长期记忆的分工。直接使用 LangChain Core 的 BaseRetriever、Document 和 InMemoryVectorStore，支持线程内按元数据和策略读取。 | 目前是检索器适配。尚未提供 LangGraph BaseStore、检查点后端、跨线程共享授权或持久化向量索引。 |
+| [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence) 与 [长期记忆命名空间](https://docs.langchain.com/oss/python/langchain/long-term-memory) | 保留外部运行状态与长期记忆的分工。直接使用 LangChain Core 的 BaseRetriever、Document 和 InMemoryVectorStore，支持线程内按元数据和策略读取。 | 提供 LangGraph 读取节点及 sqlite-vec、pgvector 持久化。尚未提供 LangGraph BaseStore 或检查点后端。 |
 
 ## 实际依赖
 
@@ -30,10 +30,8 @@ with Memory(":memory:") as m:
     print(m.get_all(where={"source": "mem0"}, **scope))
 ```
 
-每页一个事务。调用方负责分页。源记录按 tool 写入，避免充当原始用户指令。源时间保存在 metadata.mem0 下，as_of 使用本地写入序号。保留 mem0: 键前缀给导入器。已知记录内容变更默认报错，人工确认来源顺序后可用 on_conflict="replace" 追加修订。导出前需先核实来源保留策略。包含明确过期时间、删除标记或重复 ID 的页面会整页拒绝。上游若已去掉生存期或删除信息，框架无法推断。后续导入缺少某行也不会自动删除已导入内容。
+每页一个事务。调用方负责分页。源记录按 tool 写入，避免充当原始用户指令。源时间保存在 metadata.mem0 下，as_of 使用本地写入序号。保留 mem0: 键前缀给导入器。已知记录内容变更默认报错，人工确认来源顺序后可用 on_conflict="replace" 追加修订。导出前需先核实来源保留策略。默认拒绝带期限、删除标记或重复 ID 的页面。传 preserve_expiry=True 或 CLI --preserve-expiry 可选择导入有期限的事实。须提供未来的 UNIX 秒或带时区的绝对时间。发现多个期限时保留最早时间。已到期、缺少时区的日期和删除事件仍整页拒绝。上游若已去掉生存期或删除信息，框架无法推断。后续导入缺少某行也不会自动删除已导入内容。
 
-## 工程优先级
+## 当前交付范围
 
-1. 为需要长期同步的数据补齐保留期限、删除传播和来源水位。在此之前只迁移已核实可长期保留的事实。
-2. 当研究算法需要写入判断或多版证据时，优先定义独立的变更提案、修订检查和审计接口，避免让读取插件直接持有数据库连接。
-3. 当应用需要多实例共享时，再引入服务鉴权、跨线程授权与持久化向量后端，保持相同的隔离和回放测试。
+参阅[框架清单](framework-roadmap.md)、[计划执行](context-plan.md)、[存储](storage.md)和[部署](deployment.md)。未覆盖的场景包括上游持续同步、无人访问时的定时物理销毁、自动全库向量索引和托管账号系统。

@@ -422,6 +422,7 @@ class Memory(PlanRuntime):
         agent_id=None,
         run_id=None,
         on_conflict="error",
+        preserve_expiry=False,
     ):
         """Atomically ingest a scoped page of exported Mem0 facts. No network I/O."""
         from .interop import mem0_rows
@@ -429,10 +430,23 @@ class Memory(PlanRuntime):
         scope = _scope(user_id, thread_id)
         if on_conflict not in ("error", "replace"):
             raise ValueError("Use error or replace")
-        rows = mem0_rows(payload, *scope, agent_id, run_id)
-        return self._write(
-            scope, rows, dedup=True, reject_change=on_conflict == "error"
-        )
+        rows = mem0_rows(payload, *scope, agent_id, run_id, preserve_expiry)
+        with self._store.transaction(True) as db:
+            result = self._write(
+                scope, rows, dedup=True, reject_change=on_conflict == "error", _db=db
+            )
+            for (message, _, _), row in zip(rows, result["results"]):
+                deadline = message["_expiry"]
+                if deadline is not None:
+                    if deadline <= time.time():
+                        raise ValueError("Fact expired during import")
+                    existing = db.execute(
+                        "SELECT expires FROM cma_states WHERE mid=?", (row["id"],)
+                    ).fetchone()
+                    if existing and existing[0] is not None:
+                        deadline = min(deadline, existing[0])
+                    life.set_state(db, row["id"], expires=deadline)
+            return result
 
     def _write(
         self,

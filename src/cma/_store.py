@@ -114,6 +114,14 @@ class Store:
                 if version < 3:
                     db.execute("ALTER TABLE versions ADD COLUMN source_seq INTEGER")
                 db.execute("CREATE INDEX IF NOT EXISTS replies ON versions(source_seq)")
+                if version == life.MANAGED_SCHEMA and not {
+                    "cma_states",
+                    "cma_threads",
+                    "cma_edges",
+                    "cma_events",
+                    "cma_vectors",
+                }.issubset(tables):
+                    raise ValueError("Managed database is missing required tables")
                 for statement in life.TABLES:
                     db.execute(statement)
                 if version < SCHEMA or "lex" not in tables:

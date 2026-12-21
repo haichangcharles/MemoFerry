@@ -140,6 +140,37 @@ class OperationsTests(unittest.TestCase):
             self.m.import_mem0([row, row], **S)
         self.assertEqual(self.m.export(**S)["records"], [])
 
+    def test_expiring_import_preserves_earliest_absolute_deadline(self):
+        row = dict(
+            id="source",
+            user_id="user",
+            memory="expires",
+            expires_at=300,
+            metadata={"expiration_date": 200},
+        )
+        with patch("time.time", return_value=100):
+            self.m.import_mem0([row], preserve_expiry=True, **S)
+            self.m.import_mem0(
+                [dict(row, metadata={})],
+                preserve_expiry=True,
+                on_conflict="replace",
+                **S,
+            )
+            self.assertEqual(
+                self.m.export(**S)["lifecycle"]["states"][0]["expires"], 200
+            )
+        with patch("time.time", return_value=200):
+            self.assertFalse(self.m.get_all(**S)["results"])
+            with self.assertRaises(ValueError):
+                self.m.import_mem0([row], preserve_expiry=True, **S)
+            for value in ("2030-01-01", "2030-01-01T00:00:00", 1e20):
+                with self.assertRaises(ValueError):
+                    self.m.import_mem0(
+                        [dict(row, metadata={}, expires_at=value)],
+                        preserve_expiry=True,
+                        **S,
+                    )
+
     def test_command_line(self):
         with tempfile.TemporaryDirectory() as tmp:
 

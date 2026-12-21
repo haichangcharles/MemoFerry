@@ -28,4 +28,14 @@ with Memory(":memory:") as m:
 - 用 `m.upsert("海报用黑色", key="poster.color", metadata={"project": "海报"}, **s)` 写入状态。重复写入同一内容和元数据会返回 UNCHANGED。并发更新可指定 expected_revision。
 - 用 `m.compare("海报颜色", candidate="r26", where={"project": "海报"}, **s)` 对同一批候选运行两种策略。用 `m.search("海报颜色", policy="r26", **s)` 单次试用。两者都保持默认策略不变。
 - 在异步应用中使用 `async with AsyncMemory(...) as m`，对读写调用加 await，m.explain() 直接读取当前任务的诊断。取消等待后写入仍可能完成。
-- 从 Mem0 迁移时先核对[支持范围与保留策略](framework-parity.md)。本地 SDK 尚未提供服务鉴权和自动过期。
+- 从 Mem0 迁移时先核对[支持范围与保留策略](framework-parity.md)。0.20.0 可选保留明确的绝对过期时间。
+
+## 0.20.0 工程入口
+
+先备份数据库并退出旧进程。普通历史沿用 schema 3。启用生命周期、计划、向量持久化、反馈或读取回执后会进入 schema 4，降级旧包须恢复备份。算法切换可直接回到 r33。
+
+- [写入插件](writer-api.md) 和 [读取插件](reader-api.md) 独立安装、显式选择，避免 SDK 与研究版本绑定。
+- [Context Plan](context-plan.md) 将授权线程内的多个操作原子提交。运行 python examples/context_plan.py 查看固定案例。
+- [服务与可视化](service.md) 包含本地 Web 界面、REST 权限、MCP 工具和回执。首次使用先按说明创建独立令牌文件。
+- [存储](storage.md) 包含 PostgreSQL、pgvector 与 sqlite-vec。[模型适配](providers.md) 提供按需加载的 OpenAI、Ollama 和本地向量接口。
+- [部署](deployment.md) 包含 Docker、跨版本测试和制品核验。默认安装无需模型密钥。

@@ -2,7 +2,7 @@
 
 Local, versioned memory for a conversational agent. Give CMA a user and a thread. It stores the original messages, retrieves relevant records and returns an excerpt for your model. A changed decision can displace both the old value and a reply grounded in it. Ask for an earlier version to recover the old decision.
 
-## Install 0.19.0
+## Install 0.20.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -16,9 +16,31 @@ python examples/quickstart.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.19.0/context_map_agent-0.19.0-py3-none-any.whl) · [Source distribution](packages/0.19.0/context_map_agent-0.19.0.tar.gz) · [Hashes](packages/0.19.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.20.0/context_map_agent-0.20.0-py3-none-any.whl) · [Source distribution](packages/0.20.0/context_map_agent-0.20.0.tar.gz) · [Hashes](packages/0.20.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
+
+## Framework 0.20
+
+Use the same trusted CMA implementation with the SDK, service or agent host. The SDK executes proposals and checks revisions. Thread inference, semantic conflict decisions and learning belong to the supplied algorithm. The stable default remains R33. No model or hosted service is enabled by default.
+
+| Goal | Entry point |
+|---|---|
+| Add a separate writer or reader | [Writer API 1](docs/writer-api.md) · [Reader API 1](docs/reader-api.md) |
+| Preview and apply changes across authorized threads | [Context Plan 1](docs/context-plan.md) · [Runnable example](examples/context_plan.py) |
+| Inspect version relationships or provide feedback | [Local Context Map, REST and MCP](docs/service.md) |
+| Run a model or a LangGraph recall node | [OpenAI, Ollama, local features and LangChain](docs/providers.md) |
+| Use persistent vector retrieval or PostgreSQL | [Storage and indexing](docs/storage.md) |
+| Run the service in a container | [Docker Compose and package verification](docs/deployment.md) |
+
+**Back up before switching.** Ordinary SQLite histories stay at schema 3. Enabling lifecycle state, persistent vectors, plans, feedback or read logging upgrades the store to schema 4. Close all older processes first. Older releases reject managed databases. The service enables read logging. Roll back a reader by configuration. To downgrade the package after enabling these features, use a compatible backup. See [migration rules](docs/context-plan.md).
+
+```bash
+python examples/context_plan.py
+python -m pip install ./examples/reader_plugin ./examples/writer_plugin
+python examples/verify_reader.py
+python examples/verify_writer.py
+```
 
 ## Remember a decision
 
@@ -101,6 +123,10 @@ Use one event loop per handle. Work runs in a worker thread, serialized per hand
 | Operation | Behavior |
 |---|---|
 | `add(text_or_messages, user_id=..., thread_id=..., key=..., metadata=...)` | Atomic batch or one fact. The same key revises one logical ID within one scope. Returns a results list with ADD or UPDATE events. |
+| `write(text, writer=..., **scope)` | Validate a trusted writer's proposed operations and commit atomically. Use dry_run=True for inspection. |
+| `preview_plan(plan, **grant)` · `apply_plan(plan, token=..., **grant)` | Preview edits and check the snapshot again on commit. The host binds user_id and allowed_threads. |
+| `graph(**scope)` · `events(**scope)` · `feedback(id, rating, **scope)` | Inspect scoped edges, states and receipts. Ratings are -1, 0 or 1. |
+| `purge_expired(**scope)` | Sweep expired records and strong dependents. Add ttl in seconds to add or upsert for whole-identity expiry. |
 | `upsert(text, key=..., **scope)` | Same role, text and effective metadata return UNCHANGED. Pass expected_revision=0 for create only, or an exact positive revision to guard an update. |
 | `import_mem0(page, user_id=..., thread_id=...)` | Import one verified page of retained text facts atomically. Conflicting updates, deletion and expiration require review. See [scope and retention limits](docs/framework-parity.md). |
 | `compare(query, candidate=..., **scope)` | Run two readers against one selection. Inspect both views, change flags, measured excerpt difference and diagnostics. |
@@ -109,7 +135,7 @@ Use one event loop per handle. Work runs in a worker thread, serialized per hand
 | `get(id, **scope)` · `get_all(**scope)` | Most recent record by ID, or active records in a single scope. List defaults to the newest 100. Explicit ID reads are for inspection. |
 | `update(id, text, expected_revision=..., **scope)` | Append a revision. Optional optimistic concurrency check rejects stale writers. |
 | `history(id, **scope)` | Read all retained revisions in order. |
-| `delete(id, **scope)` · `delete_all(**scope)` | Physically remove stored revisions and index entries, including directly linked replies. Other scopes and existing backups are unaffected. |
+| `delete(id, **scope)` · `delete_all(**scope)` | Physically remove stored revisions and index entries, including linked replies and strong dependency chains. Other scopes and existing backups are unaffected. |
 | `messages(query, **scope)` · `explain()` | Build reader messages or inspect the last search in this execution context. The ranked IDs identify candidates. Only the excerpt is guaranteed to fit. |
 | `backup(path)` · `export(**scope)` · `restore(snapshot, **scope)` | Copy all scopes to a new SQLite file, or move one JSON history into a fresh database with its IDs and timestamps. |
 | `set_policy(name)` · `register_policy(name, fn)` · `rebuild_index()` | Change the reader policy on this handle, install a trusted projector, or rebuild the derived search index. |

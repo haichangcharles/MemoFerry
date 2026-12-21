@@ -18,7 +18,8 @@ does not satisfy a built-in requirement.
   Python files and ranker.json on disk. Compare fresh interpreter runs.
   The digest excludes dependencies, plugins, the model, and user data.
 - `reader_api` is the contract expected by trusted reader entry points. The plugin distribution version and revision must be pinned separately.
-- `sqlite_target_schema` describes the store implementation. Inspect backups
+- `writer_api` and `context_plan_api` identify independent proposal contracts.
+- `sqlite_target_schema` describes ordinary records. `managed_schema` identifies the schema used by the optional lifecycle and index features. Inspect backups
   separately before a migration.
 - `memory_default` and `project_memory_default` describe two entry points.
   `builtin_policies` lists available readers. A higher number does not

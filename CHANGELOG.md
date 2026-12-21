@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- Add persistent Memory, a JSON CLI, transactional updates, scoped history, scoped deletion, checkpoints and backup.
+- Search with FTS5, filter revisions and dependent replies before ranking, and route the excerpt through R33 by default.
+- Add trusted policy extensions, optional LangChain retrieval and semantic rank fusion.
+- Preserve the frozen project and project_memory interfaces. Older stateless versions had no managed database.
+
 ## 0.17.33 (engineering preview)
 
 - Add project_memory with R26 as the default and R29–R33 as explicit options.

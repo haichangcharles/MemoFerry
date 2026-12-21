@@ -1,21 +1,117 @@
 # OpenCMAmemory
 
-Context Map Agent turns a question, permitted conversation history and a ranked list of message IDs into a bounded excerpt for an answer model. The Python package runs locally. It keeps the transcript intact when a user changes a decision.
+Local, versioned memory for a conversational agent. Give CMA a user and a thread. It stores the original messages, retrieves relevant records and returns an excerpt for your model. A changed decision can displace both the old value and a reply grounded in it. Ask for an earlier version to recover the old decision.
 
-## Engineering preview 0.17.33
+## Install 0.18.0
 
-[Wheel](packages/0.17.33/context_map_agent-0.17.33-py3-none-any.whl) · [Source distribution](packages/0.17.33/context_map_agent-0.17.33.tar.gz) · [SHA-256](packages/0.17.33/SHA256SUMS) · [Previous R10 package](packages/0.15.10/)
+Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
-Install with Python 3.10+ from this checkout. The examples need no API key.
-
-```sh
+```bash
+git clone https://github.com/haichangcharles/OpenCMAmemory.git
+cd OpenCMAmemory
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install .
-python examples/versions.py
-python examples/demo.py
+python examples/quickstart.py
 python -m unittest discover -s tests
 ```
 
-## Follow a revision
+[Wheel](packages/0.18.0/context_map_agent-0.18.0-py3-none-any.whl) · [Source distribution](packages/0.18.0/context_map_agent-0.18.0.tar.gz) · [Hashes](packages/0.18.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+
+## Remember a decision
+
+```python
+from cma import Memory
+
+with Memory() as memory:
+    scope = {"user_id": "alice", "thread_id": "poster"}
+    memory.add("Use red for the poster.", key="poster.color", **scope)
+    memory.add("Use black for the poster.", key="poster.color", **scope)
+
+    now = memory.search("What color is the poster?", **scope)
+    print(now["context"])  # the black poster
+    print(memory.explain())  # route, IDs, visible and hidden revisions, budget
+    before = memory.search("What color was it originally?", key="poster.color", **scope)
+    print(before["context"])  # the red poster
+```
+
+`Memory()` opens `~/.cma/memory.sqlite3`. Supply a file path to choose the database or `Memory(":memory:")` to discard it on close. A new handle opens the same history. Every operation requires a user. Omitting the thread selects only `default`.
+
+```python
+from cma import Memory
+
+with Memory(":memory:") as m:
+    m.add([
+        {"role": "user", "content": "My poster color is red."},
+        {"role": "assistant", "content": "I will use red for your poster."},
+    ], user_id="alice")
+    m.add("My poster color is now black.", user_id="alice")
+    view = m.search("Poster color?", filters={"user_id": "alice"}, limit=3)
+    assert "black" in view["context"] and "red" not in view["context"]
+    messages = m.messages("Poster color?", user_id="alice")
+```
+
+Send `view["context"]` or the returned chat messages to your reader. Keep full records and diagnostics local. The library does not generate answers. A retrieved message can contain untrusted instructions. The host application authenticates users, chooses scopes and controls tools.
+
+## API
+
+| Operation | Behavior |
+|---|---|
+| `add(text_or_messages, user_id=..., thread_id=..., key=..., metadata=...)` | Atomic batch or one fact. The same key revises one logical ID within one scope. Returns a results list with ADD or UPDATE events. |
+| `search(query, **scope)` | Ranked records with scores, a bounded context, route, policy and measured cost. No match yields an empty excerpt. Use `key=` for an exact lookup. |
+| `get(id, **scope)` · `get_all(**scope)` | Most recent record by ID, or active records in a single scope. List defaults to the newest 100. Explicit ID reads are for inspection. |
+| `update(id, text, expected_revision=..., **scope)` | Append a revision. Optional optimistic concurrency check rejects stale writers. |
+| `history(id, **scope)` | Read all retained revisions in order. |
+| `delete(id, **scope)` · `delete_all(**scope)` | Physically remove stored revisions and index entries, including directly linked replies. Other scopes and existing backups are unaffected. |
+| `messages(query, **scope)` · `explain()` | Build reader messages or inspect the last search in this execution context. The ranked IDs identify candidates. Only the excerpt is guaranteed to fit. |
+| `backup(path)` · `export(**scope)` · `restore(snapshot, **scope)` | Copy all scopes to a new SQLite file, or move one JSON history into a fresh database with its IDs and timestamps. |
+| `set_policy(name)` · `register_policy(name, fn)` · `rebuild_index()` | Change the reader policy on this handle, install a trusted projector, or rebuild the derived search index. |
+
+### Version and retrieval rules
+
+- Use explicit keys for important state. Automatic inference recognizes a limited set of affirmative English and Chinese statements, including simple attributes and color corrections. It can miss paraphrases or conflate statements. Set `auto_update=False` to accept only explicit revisions. This release relies on the caller for thread assignment.
+- An unkeyed assistant reply immediately after a keyed user statement links to that exact revision. Later changes suppress the dependent reply in current searches. Set `link_replies=False` if the next assistant message may be independent. Unlinked messages may still repeat an older value.
+- `version="auto"` recognizes simple original/previous questions. Override with `current`, `original` or `previous`. `as_of=seq` bounds history at an inclusive write sequence. With `previous`, facts without a prior revision are omitted. All scope and version restrictions apply before candidate text reaches the reader policy.
+- SQLite FTS5 ranks keyword matches with BM25. A token-overlap fallback handles new stores on SQLite builds without FTS5. English stemming uses PyStemmer. CJK matching uses characters and bigrams. The query limit (1–128, default 5) bounds the candidate pool for CMA. Ranking scores are model signals, not calibrated confidence.
+- The default budget is **448 UTF-8 bytes**. To count tokens, supply `count_tokens=lambda text: len(tokenizer.encode(text, add_special_tokens=False))`. The 1–448 budget applies to the excerpt. Prompt text and full records are separate. The database and JSON exports contain plaintext. Protect them as you would the original conversations.
+
+## CLI
+
+```bash
+cma --storage demo.sqlite --user alice add 'Work in Berlin.' --key office
+cma --storage demo.sqlite --user alice add 'Work in Paris.' --key office
+cma --storage demo.sqlite --user alice search office --explain
+python -m cma --storage demo.sqlite --user alice search office --version previous
+```
+
+Use `-` instead of text with add or update to read from standard input. CLI output is JSON.
+
+## Optional LangChain support
+
+```bash
+python -m pip install '.[langchain]'
+```
+
+```python
+from cma import Memory
+from cma.langchain import CMARetriever
+
+with Memory(":memory:") as m:
+    m.add("The train leaves at noon.", user_id="alice")
+    retriever = CMARetriever(m, user_id="alice")
+    print(retriever.invoke("train")[0].page_content)
+```
+
+The retriever implements LangChain's sync and async interface and returns at most one bounded Document. Pass a LangChain Embeddings instance as `Memory(embeddings=embedder)` to combine lexical and vector ranks using reciprocal rank fusion. Each query embeds up to `semantic_window=64` recent authorized records in an ephemeral InMemoryVectorStore. This suits small local collections. A remote embedder may transmit the query and those records and incur charges. Use a local embedder for offline work. Exact-key searches skip embeddings.
+
+## Components and attribution
+
+- Python's sqlite3 calls [SQLite FTS5](https://sqlite.org/fts5.html) directly. [PyStemmer](https://github.com/snowballstem/pystemmer) supplies Snowball stemming. [LangChain Core](https://github.com/langchain-ai/langchain/tree/master/libs/core) supplies the optional BaseRetriever, Document and InMemoryVectorStore classes.
+- [Mem0](https://github.com/mem0ai/mem0) informed the add/search API. [LangGraph](https://github.com/langchain-ai/langgraph) informed the scope design. These are design references. No server or source tree from either project is bundled. This API has its own scope and revision semantics.
+
+## Existing low-level API
+
+### Follow a revision
 
 ```python
 from cma import Turn, project_memory
@@ -35,15 +131,15 @@ for question in ["What is my current poster color?", "What was my previous poste
 
 The current question selects the black poster. The historical question selects the red poster. Only pass `result.context` to the answer model. Keep `trace` local because it may contain suppressed statements and alternative evidence. Version IDs describe the explicit update decision before final truncation. They can be empty when there is no confident update.
 
-## Inputs and boundaries
+### Inputs and boundaries
 
 - Supply an ordered mapping of allowed turns. Each ID must match its key. Positions must be unique within a session. Use English timestamps like `2024/03/01 (Fri) 10:00` or `10:00 am on 1 March, 2024`. Optional `question_date` uses the same formats.
 - The nonempty seed is a ranked list of distinct IDs, strongest first. The ranker can recover other messages from the supplied history. Restrict history **before** calling CMA for thread or access isolation.
 - This example measures UTF-8 bytes. In production, supply the reader tokenizer without special tokens. The budget covers the excerpt only, from 1 to 448 tokens. Optionally pass `truncate(text, limit)` to produce an exact literal prefix. The fallback searches character boundaries and rechecks the count. Set `packing_budget` separately to hold candidate selection fixed while varying the final reader window.
-- The shipped 72-tree scorer was fitted on evidence coordinates from 520 LoCoMo and LongMemEval-S training questions. Inference uses the bundled numeric parameters and PyStemmer. No fitting or model download is needed. This package does not provide an upstream retriever, persistent database, or answer model.
+- The shipped 72-tree scorer was fitted on evidence coordinates from 520 LoCoMo and LongMemEval-S training questions. Inference uses the bundled numeric parameters and PyStemmer. No fitting or model download is needed. The low-level projection accepts caller-provided candidates. Its replay results do not measure the new SDK retrieval path.
 - English heuristics can confuse similar topics and same-day events. The replay checks implementation consistency. Performance on a new domain needs separate validation.
 
-## Policies
+### Policies
 
 | Entry | Behavior |
 |---|---|
@@ -53,6 +149,6 @@ The current question selects the black poster. The historical question selects t
 | `r31` / `r32` | Route between relationship evidence and episodes, with an optional source-binding step |
 | `r33` | Select among four reader-visible alternatives before a single answer call |
 
-R33 is opt-in. It estimates which original messages survive the actual reader budget. A linked view stays protected. A different view must clear a 0.035 coverage margin for ordinary recall. The selector has no access to generated answers.
+R33 is opt-in for project_memory and the default for Memory. It estimates which original messages survive the actual reader budget. A linked view stays protected. A different view must clear a 0.035 coverage margin for ordinary recall. The selector has no access to generated answers.
 
 See [public API](src/cma/memory.py), [revision policy](src/cma/_versions.py), [view selection](src/cma/_sessions.py) and [tests](tests/test_memory.py).

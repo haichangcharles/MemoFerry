@@ -5,3 +5,8 @@ __pycache__/
 build/
 dist/
 .env
+
+.ruff_cache/
+*.sqlite*
+*.db
+.env.*

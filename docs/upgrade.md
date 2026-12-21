@@ -1,0 +1,53 @@
+# Upgrading a memory policy
+
+A package release, SQLite schema and reader policy have separate versions. Installing a new package does not select a future experiment. Pin the package and the desired policy in your application.
+
+## R33 today
+
+```python
+from cma import Memory
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+with TemporaryDirectory() as tmp:
+    db = Path(tmp)/"chat.db"
+    with Memory(db, policy="r33") as m:
+        m.add("Posters are black.", user_id="a", key="poster")
+        before = m.export(user_id="a")
+        snapshot = m.backup(Path(tmp)/"before-upgrade.db")
+        for candidate in ("r26", "r33"):
+            m.set_policy(candidate)
+            print(m.search("poster", user_id="a")["context"])
+            assert m.export(user_id="a") == before
+    with Memory(snapshot, policy="r33") as rollback:
+        assert rollback.export(user_id="a") == before
+```
+
+`set_policy` changes this handle only. Select the desired policy on every new process. It never rewrites history. Before changing package versions, keep a full backup from the earlier version, test on a copy and quiesce writes at cutover. An older package may reject a newer schema. To roll back the package, reopen the backup with the older version. Reconcile writes made after the backup separately.
+
+## Integrate a future reader
+
+A trusted projector receives a question, a mapping of permitted Turn objects and an ordered seed. It must accept the keywords policy, count_tokens and budget. It returns a MemoryView tagged with the registered name. The example delegates to an existing method to demonstrate the contract.
+
+```python
+from dataclasses import replace
+from cma import Memory, project_memory
+
+def candidate(question, history, seed, *, policy, **options):
+    v = project_memory(question, history, seed, policy="r26", **options)
+    return replace(v, policy=policy)
+
+with Memory(":memory:", policies={"demo": candidate}) as m:
+    m.add("Team lunch on Friday", user_id="a")
+    m.set_policy("demo")
+    assert m.search("lunch", user_id="a")["policy"] == "demo"
+    m.set_policy("r33")
+```
+
+There is no R59 implementation in this release. Unknown names fail before changing the active policy. A compatible reader can be registered without a data migration. A new embedding representation may require rebuilding derived indexes. A new source field may need a schema migration or re-ingestion. Projectors are trusted code with access to the supplied text.
+
+## Data compatibility
+
+- Versions before 0.18 exposed a projection API. Continue to use that API with your Turn mapping if your application owns message IDs, original timestamps and session positions. Import original messages through add for a new managed store. It assigns fresh IDs and write times. A previously rendered excerpt cannot restore suppressed text.
+- The local schema upgrader handles earlier internal source-only and index layouts transactionally. Unrecognized databases and newer schema versions fail closed. The schema fixtures in the test suite exercise compatibility, not a claim about prior released databases.
+- Keep a database backup for full recovery. Export is scoped to one user and thread. Restore accepts a new empty database so sequence numbers and references survive unchanged. Existing backup files are never overwritten.

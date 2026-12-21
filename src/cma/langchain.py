@@ -73,3 +73,15 @@ def hybrid(query, lexical, recent, embeddings, limit):
         for position, mid in enumerate(ranking, 1):
             score[mid] += 1 / (60 + position)
     return [by_id[k] for k, _ in score.most_common(limit)]
+
+
+def memory_node(memory, *, user_id, thread_id="default", **options):
+    """LangGraph node for a state containing query and context. Bind identity outside state."""
+
+    def recall(state):
+        result = memory.search(
+            state["query"], user_id=user_id, thread_id=thread_id, **options
+        )
+        return {"context": result["context"]}
+
+    return recall

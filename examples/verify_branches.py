@@ -12,6 +12,7 @@ def scenario(page, url, token, services):
 
     def edit(key, value):
         page.click("#listFacts")
+        expect(page.locator("#workspace")).not_to_have_attribute("aria-busy", "true")
         page.fill("#slot", key)
         page.fill("#slotValue", value)
         page.click("#keyed button")

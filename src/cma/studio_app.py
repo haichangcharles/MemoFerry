@@ -64,6 +64,16 @@ class Transfer(BaseModel):
     delta: bool | None = None
 
 
+class LinkRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    source: str | None = Field(None, min_length=1, max_length=128)
+    client: str | None = Field(None, min_length=1, max_length=16)
+    keys: list[str] | None = Field(None, min_length=1, max_length=64)
+    hours: int | None = Field(None, ge=1, le=168)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+    item: str | None = Field(None, min_length=32, max_length=32)
+
+
 class BranchRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
     source: str = Field(min_length=1, max_length=128)
@@ -204,6 +214,18 @@ def create_studio(studio, admin_token, *, client_token=None):
         except Exception:
             pass
         raise HTTPException(403, "Handoff unavailable")
+
+    @app.post("/studio/links/{action}", dependencies=[Depends(admin)])
+    def link(action: str, body: LinkRequest):
+        from .links import run
+
+        try:
+            return run(studio, action, **body.model_dump(exclude_none=True))
+        except Exception:
+            raise HTTPException(
+                409,
+                "请检查项目目录、当前 Git 分支、现有订阅和配置文件，重新预览后再试。",
+            ) from None
 
     @app.post("/studio/branch/{action}", dependencies=[Depends(admin)])
     def branch(action: str, body: BranchRequest):

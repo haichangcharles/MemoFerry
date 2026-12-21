@@ -74,6 +74,7 @@ dialog::backdrop{background:#112b3170}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
 #pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}#pairs article,#versions{overflow-wrap:anywhere}#pairs p,#diffRows p{white-space:pre-wrap}#versions hr{border:0;border-top:1px solid var(--edge);margin:16px 0}
+#subscriptions{overflow-wrap:anywhere}#linkCommand{white-space:pre-wrap;word-break:break-all}#linkList article{margin:10px 0}
 </style>
 <header><div class="bar"><div class="brand"><span class="logo">◎</span>OpenCMAmemory</div>
 <div id="scope"><span id="identity">本地工作台</span><button class="quiet" id="logout" hidden>锁定</button></div></div></header>
@@ -165,6 +166,21 @@ dialog::backdrop{background:#112b3170}
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
 <div id="healthBody"></div></details>
+<details id="subscriptions" class="tool"><summary>连接编程客户端 · 只读订阅</summary>
+<p id="linkInfo"></p><div id="linkList"></div>
+<div id="linkForm">
+<div class="row">
+<label>客户端<select id="hostApp"></select></label>
+<label>授权时长<select id="hours"><option value="1">1 小时</option><option value="24" selected>1 天</option><option value="168">7 天</option></select></label>
+<button id="availableKeys">选择记忆</button>
+</div>
+<div id="allowed" class="factList"></div>
+<button id="planLink" hidden>预览配置变更</button>
+<div id="linkReview" hidden>
+<p id="linkSummary"></p><pre id="linkCommand"></pre>
+<p class="warn">会修改选定项目的配置，包含本机路径。请勿提交到共享仓库。订阅包含后续新值，撤权无法收回客户端已读内容。</p>
+<button id="enableLink" class="primary">写入配置并启用</button>
+</div></div></details>
 <details class="tool" id="handoff">
 <summary>交接给其他 Agent</summary>
 <p id="localOnly" hidden>请先将所需记录迁移到独立本地副本，再勾选交接内容。</p>
@@ -235,6 +251,7 @@ function resetPmm(){
  discardReview();$('inspect').reset();$('outgoing').reset();$('pmm').open=false
 }
 function lock(){
+ resetLinks()
  resetVersions()
  resetPmm()
  epoch++;secret='';state=null;editing='';pending=false;$('workspace').inert=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
@@ -361,6 +378,7 @@ function branchCall(action,body={}){
  return api('/studio/branch/'+action,{source:state.default,...body})
 }
 function renderFacts(data){
+ linksPanel(state)
  inspected=data;mergePlan=null;$('mergePanel').hidden=true;$('diffRows').replaceChildren()
  $('factTools').hidden=false;$('factRows').replaceChildren()
  $('factCount').textContent=data.revisions+' 个历史版本 · '+data.facts.length+' 个可编辑键 · '+data.protected+' 个受保护键'
@@ -604,12 +622,76 @@ $('copyPass').onclick=async()=>{
  catch{$('ticket').select();notice('请手动复制选中的内容。')}
 }
 $('hidePass').onclick=clearGrant
+let linkRequest=null
+function clearPreview(){
+ linkRequest=null;$('linkReview').hidden=true;$('linkCommand').textContent='';$('linkSummary').textContent=''
+}
+function resetLinks(){
+ clearPreview()
+ for(const id of ['linkInfo','linkList','allowed','hostApp'])$(id).replaceChildren()
+ $('planLink').hidden=true
+}
+const clients={claude:'Claude Code',cursor:'Cursor',vscode:'VS Code',codex:'Codex'}
+function linksPanel(data){
+ resetLinks()
+ const local=data.default?.endsWith('/local')
+ $('linkForm').hidden=!data.project_check||!local||!data.links.available
+ $('linkInfo').textContent=!data.project_check?'先在 Memory Doctor 选择项目文件夹。':!data.links.available?'请使用 Studio 启动器安装 MCP 组件。':!local?'请先切换到本地 CMA 库。':'项目 '+data.health.project+' · '+display(data.default)+'。只允许读取勾选键的最新值，跟随绑定的 Git 分支。仅连接受信任的本机客户端。'
+ for(const name of data.links.clients){
+  const o=el('option',clients[name]);o.value=name;$('hostApp').append(o)
+ }
+ const status={ready:'已配置',paused:'分支未激活',other:'其他项目',modified:'配置已变动',unverified:'待复核',expired:'已过期',cleanup:'已撤权，待清理'}
+ for(const r of data.links.rows){
+  const box=el('article','')
+  box.append(el('strong',clients[r.client]+' · '+r.project+' / '+(r.ref??'非 Git 项目')+' · '+status[r.state]))
+  box.append(el('p',display(r.source)+'　'+r.keys.join('、')+'　截止 '+new Date(r.expires*1000).toLocaleString()))
+  box.append(el('small',r.file+' · '+r.link))
+  if(r.state==='cleanup')box.append(el('p','配置已更改或属于另一项目。请核对对应文件，手动移除上述条目后重试。','warn'))
+  box.append(button(r.state==='cleanup'?'重试清理':'撤销订阅',()=>{
+   if(!confirm('撤销此订阅？最后一项撤销时会移除本工具写入且未改动的客户端配置。'))return
+   run(async()=>{const info=await api('/studio/links/revoke',{item:r.item});return ()=>{show(info);notice(info.links.rows.some(v=>v.item===r.item)?'已撤权，需核对配置。':'已撤销，建议重新加载客户端。')}})
+  }))
+  $('linkList').append(box)
+ }
+}
+$('hostApp').onchange=$('hours').onchange=clearPreview
+$('availableKeys').onclick=()=>run(async()=>{
+ const data=await branchCall('inspect')
+ return ()=>{
+  clearPreview();$('allowed').replaceChildren()
+  if(!data.facts.length)$('allowed').append(el('p','请先在「版本、分支与合并」保存带键的记忆。'))
+  for(const f of data.facts){
+   const label=el('label','','check'),input=el('input','')
+   input.type='checkbox';input.value=f.key
+   input.onchange=()=>{clearPreview();$('planLink').hidden=!checked('allowed').length}
+   label.append(input,el('span',f.key+' · '+f.value));$('allowed').append(label)
+  }
+  $('planLink').hidden=true
+ }
+})
+$('planLink').onclick=()=>run(async()=>{
+ clearPreview()
+ const req={source:state.default,client:$('hostApp').value,keys:checked('allowed'),hours:Number($('hours').value)}
+ const data=await api('/studio/links/preview',req)
+ return ()=>{
+  linkRequest={...req,review_id:data.review_id}
+  $('linkSummary').textContent=clients[req.client]+' · '+(data.ref??'非 Git 项目')+' · '+(data.add?'新增配置 ':'复用现有连接 ')+data.file+' · '+req.hours+' 小时'
+  $('linkCommand').textContent=JSON.stringify({[data.link]:data.command},null,2)+'\n'+data.selected.map(v=>v.key+' = '+v.value).join('\n')
+  $('linkReview').hidden=false
+ }
+})
+$('enableLink').onclick=()=>run(async()=>{
+ const info=await api('/studio/links/install',linkRequest)
+ return ()=>{show(info);notice('已配置。重新载入项目并批准 MCP 服务，调用 current_context 读取授权内容。')}
+})
 function doctorPanel(data){
+ linksPanel(data)
  const audit=data.project_check,h=data.health,box=$('healthBody')
  box.replaceChildren()
  const count=obj=>Object.values(obj).reduce((a,b)=>a+b,0)
  $('healthTitle').textContent='Memory Doctor · 重复提交 '+count(h.repeats)+(audit?' · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified:'')
  const note=(t,warning=false)=>box.append(el('p',t,warning?'warn':''))
+ for(const r of data.links.rows)if(!['ready','paused','other'].includes(r.state))note(clients[r.client]+' · '+r.file+' · 请在只读订阅中检查'+(r.state==='cleanup'?'撤权后的残留配置':r.state==='expired'?'过期授权':'配置变化'),true)
  note('工作台本次运行 · 同库 60 秒内相同文本被多次接受才计重复提交。原生与混合共用一份存储。')
  for(const [name,n] of Object.entries(h.repeats))note(name+' · 重复提交 '+n+' 次。请核对写入回执和自动 Hook，后端可能已去重。',true)
  for(const [name,n] of Object.entries(h.uncertain))note(name+' · 写入未确认 '+n+' 次。重试前先到原库检查。',true)

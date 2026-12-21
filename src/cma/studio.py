@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
 
-from . import trials
+from . import links, trials
 from .backends import namespace
 from .bridge import Bridge, available
 from .catalog import Catalog, field
@@ -216,6 +216,7 @@ class Studio(BoundRouter):
 
         self._tickets = Tickets()
         self._seen = saved.get("seen", {})
+        self._bindings = saved.get("bindings", {})
         self._trials = saved.get("trials", {})
         self._trial_writes = {}
         self._revision = saved.get("revision")
@@ -320,7 +321,9 @@ class Studio(BoundRouter):
                 raise
             return data
 
-    def _save(self, profiles, default, reset=(), *, trials=None, seen=None):
+    def _save(
+        self, profiles, default, reset=(), *, trials=None, seen=None, bindings=None
+    ):
         from uuid import uuid4
 
         revision = uuid4().hex
@@ -337,6 +340,7 @@ class Studio(BoundRouter):
                         "ratings": ratings,
                         "trials": self._trials if trials is None else trials,
                         "revision": revision,
+                        "bindings": self._bindings if bindings is None else bindings,
                         "seen": self._seen if seen is None else seen,
                     },
                     ensure_ascii=False,
@@ -711,6 +715,7 @@ class Studio(BoundRouter):
                 project_check=self._project_check,
                 health=self._doctor.report(self),
                 trials=trials.history(self),
+                links=links.status(self),
                 targets=trials.local_targets(self),
                 handoffs=self._tickets.status(),
                 ranking=self.rank_routes() if self._auto else [],

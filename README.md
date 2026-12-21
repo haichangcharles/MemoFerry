@@ -31,7 +31,7 @@ The launcher prepares a project-local environment and opens the browser. Activat
 
 [Install a provider](docs/provider-guide.md) · [Router API](docs/router.md) · [Provider tests](docs/verification-0.23.md) · [中文说明](docs/zh.md)
 
-## Install 0.29.0
+## Install 0.29.1
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -46,7 +46,7 @@ python examples/router.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.29.0/context_map_agent-0.29.0-py3-none-any.whl) · [Source distribution](packages/0.29.0/context_map_agent-0.29.0.tar.gz) · [Hashes](packages/0.29.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.29.1/context_map_agent-0.29.1-py3-none-any.whl) · [Source distribution](packages/0.29.1/context_map_agent-0.29.1.tar.gz) · [Hashes](packages/0.29.1/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 

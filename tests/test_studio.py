@@ -121,3 +121,37 @@ class StudioTest(unittest.TestCase):
                     ],
                     "otter/cma",
                 )
+
+
+class Shutdown(unittest.TestCase):
+    @unittest.skipUnless(find_spec("fastapi") and find_spec("httpx"), "studio extra")
+    def test_server_lifespan_releases_workspace_before_return(self):
+        from fastapi.testclient import TestClient
+        from cma.studio_app import create_studio, _own_lifetime
+
+        with tempfile.TemporaryDirectory() as directory, Studio(directory) as s:
+            app = create_studio(s, "k" * 42)
+            _own_lifetime(app, s)
+            with TestClient(app, base_url="http://127.0.0.1"):
+                self.assertFalse(s._closed)
+            self.assertTrue(s._closed)
+            self.assertFalse(s._stacks)
+
+    def test_shutdown_after_independent_failure(self):
+        from contextlib import ExitStack
+
+        with tempfile.TemporaryDirectory() as directory, Studio(directory) as s:
+            done = []
+            clean = ExitStack()
+            clean.callback(done.append, "clean")
+            broken = ExitStack()
+
+            def stop():
+                raise RuntimeError("stop failed")
+
+            broken.callback(stop)
+            s._stacks.update(good=clean, bad=broken)
+            with self.assertRaisesRegex(RuntimeError, "stop failed"):
+                s.close()
+            self.assertEqual(done, ["clean"])
+            self.assertFalse(s._stacks)

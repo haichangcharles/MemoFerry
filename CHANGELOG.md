@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+
+- Stop managed services during ASGI shutdown, before Uvicorn can re-raise SIGTERM. Finish independent cleanups even after a provider fails to stop.
+
 ## 0.29.0
 
 - Provision Hindsight and EverOS from pinned upstream revisions with local model checks, private data folders, restart, shutdown and separate runtime removal.

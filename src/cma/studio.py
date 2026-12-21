@@ -884,8 +884,11 @@ class Studio(BoundRouter):
             self._closed = True
             self._tickets.pending.clear()
             self._doctor.undo.clear()
-            while self._stacks:
-                self._stacks.popitem()[1].close()
+            # Finish all independent cleanups even if one service fails to stop.
+            with ExitStack() as pending:
+                for stack in self._stacks.values():
+                    pending.callback(stack.close)
+                self._stacks.clear()
 
     def __enter__(self):
         return self

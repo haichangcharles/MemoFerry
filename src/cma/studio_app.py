@@ -327,6 +327,23 @@ def create_studio(studio, admin_token, *, client_token=None):
     return app
 
 
+def _own_lifetime(app, studio):
+    """Uvicorn can re-raise SIGTERM before the outer context manager exits."""
+    from contextlib import asynccontextmanager
+
+    previous = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifetime(app):
+        try:
+            async with previous(app) as state:
+                yield state
+        finally:
+            studio.close()
+
+    app.router.lifespan_context = lifetime
+
+
 def launch(args):
     import uvicorn
 
@@ -349,6 +366,7 @@ def launch(args):
         app = create_studio(
             studio, secret, client_token=os.environ.get("OPENCMA_CLIENT_TOKEN")
         )
+        _own_lifetime(app, studio)
         sock.bind(("127.0.0.1", args.port))
         port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}/"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+- Provision Hindsight and EverOS from pinned upstream revisions with local model checks, private data folders, restart, shutdown and separate runtime removal.
+- Add opt-in project hooks for authorized Claude Code and Codex subscriptions, reply freshness checks, revocation and configuration drift checks.
+- Add scoped archive checkpoints with shared immutable records, journal capture, native inventory, replay to isolated indexes and independent CMA recovery. Back up the entire closed workspace before upgrading. Explicitly revoke hooks before downgrading.
+- Compare siblings with a matching fork point, evaluate paired retrieval on up to 50 queries, and audit project Codex hook configuration in Memory Doctor.
+- See [verification and limitations](docs/verification-0.29.md).
+
 ## 0.28.0
 
 - Add on-demand local Mem0 OSS and Qdrant setup, a disposable readback test, worker monitoring and verified removal. Offline raw writes use no model.

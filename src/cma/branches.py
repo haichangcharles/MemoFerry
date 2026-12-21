@@ -177,9 +177,14 @@ def restore(s, source, review_id, label):
     return _branch(s, parent, raw, label, {}, lambda: _check(s, source, review_id))
 
 
-def _diff(s, source):
+def _diff(s, source, against=None):
     child = _current(s, source)
     parent, base = _base(s, source)
+    if against is not None and against != parent:
+        other, origin = _base(s, against)
+        if against == source or other != parent or history(origin) != history(base):
+            raise ValueError("Choose branches from the same fork point")
+        parent = against
     live = snapshot(s, parent)
     a, b, c = map(index, (base, live, child))
     rows = []
@@ -216,13 +221,13 @@ def _diff(s, source):
     ), live
 
 
-def diff(s, source):
-    return _diff(s, source)[0]
+def diff(s, source, against=None):
+    return _diff(s, source, against)[0]
 
 
-def merge(s, source, review_id, label, decisions):
+def merge(s, source, review_id, label, decisions, against=None):
     def verify():
-        report, raw = _diff(s, source)
+        report, raw = _diff(s, source, against)
         if report["review_id"] != review_id:
             raise ValueError("Review expired")
         return report, raw

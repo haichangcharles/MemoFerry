@@ -51,11 +51,12 @@ def git_ref(project):
 
 @dataclass
 class Config:
+    formats = FILES
     project: Path
     client: str
 
     def __post_init__(self):
-        rel, self.section = FILES[self.client]
+        rel, self.section = self.formats[self.client]
         if not self.project.is_dir() or self.project.resolve() != self.project:
             raise ValueError("Choose a regular project directory")
         self.path = self.project / rel
@@ -68,7 +69,7 @@ class Config:
             if not self.path.is_file() or st.st_nlink != 1 or st.st_size > 1024 * 1024:
                 raise ValueError("Not a regular small config")
             self.raw = self.path.read_bytes()
-            if self.client == "codex":
+            if self.path.suffix == ".toml":
                 import tomllib
 
                 self.data = tomllib.loads(self.raw.decode("utf8"))
@@ -87,7 +88,7 @@ class Config:
         return _digest(None if self.raw is None else self.raw.hex())
 
     def render(self, key, command, *, remove=False, created_section=False):
-        if self.client == "codex":
+        if self.path.suffix == ".toml":
             import tomllib
 
             original = self.raw or b""
@@ -127,7 +128,7 @@ class Config:
                 tmp.chmod(
                     0o600 if self.raw is None else self.path.stat().st_mode & 0o777
                 )
-            if Config(self.project, self.client).raw != self.raw:
+            if type(self)(self.project, self.client).raw != self.raw:
                 raise ValueError("Settings changed")
             if raw is None:
                 self.path.unlink()
@@ -253,6 +254,13 @@ def revoke(s, item):
         row = dict(row, revoked=True)
         _commit(s, {**s._bindings, item: row})
     remaining = {k: v for k, v in s._bindings.items() if k != item}
+    if row.get("auto"):
+        from .continuity import cleanup
+
+        try:
+            cleanup(s, item, row, remaining)
+        except (OSError, ValueError, TypeError):
+            return s.state()
     if not any(v["link"] == row["link"] for v in remaining.values()):
         if str(s._doctor.project) != row["project"]:
             return s.state()
@@ -295,6 +303,16 @@ def status(s):
                 cfg = Config(s._doctor.project, v["client"])
                 current = git_ref(cfg.project) == v["ref"]
                 state = "ready" if current else "paused"
+                if v.get("auto"):
+                    from .continuity import Settings, EVENTS
+
+                    hooks = Settings(s._doctor.project, v["client"])
+                    if any(
+                        not isinstance(hooks.servers.get(e), list)
+                        or hooks.servers[e].count(v["auto"]["cmd"]) != 1
+                        for e in EVENTS
+                    ):
+                        state = "modified"
                 if cfg.servers.get(v["link"]) != v["command"]:
                     state = "modified"
             except (ValueError, OSError, ImportError, RecursionError):
@@ -315,6 +333,7 @@ def status(s):
                 keys=list(v["ids"]),
                 expires=v["expires"],
                 state=state,
+                automatic=bool(v.get("auto")),
             )
         )
     return dict(
@@ -328,6 +347,11 @@ def run(s, action, **body):
     with s._guard:
         if s._closed:
             raise ValueError("Closed studio")
-        return {"preview": preview, "install": install, "revoke": revoke}[action](
-            s, **body
-        )
+        from .continuity import enable
+
+        return {
+            "preview": preview,
+            "install": install,
+            "revoke": revoke,
+            "automatic": enable,
+        }[action](s, **body)

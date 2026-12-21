@@ -1,3 +1,4 @@
+import sys
 import json
 from importlib.util import find_spec
 from pathlib import Path
@@ -187,3 +188,62 @@ class Subscriptions(unittest.TestCase):
                 )
                 self.assertEqual(answer.status_code, 403)
                 self.assertNotIn("launch", answer.text)
+
+
+@unittest.skipUnless(
+    find_spec("mcp") and find_spec("tomllib") and sys.platform != "win32",
+    "POSIX Studio with MCP",
+)
+class Continuity(unittest.TestCase):
+    def test_scope_and_revocation(self):
+        from cma.continuity import handle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            project = base / "project"
+            project.mkdir()
+            data = base / "state"
+            with Studio(data, project=project) as s:
+                for key, value in (("launch", "approved"), ("private", "internal")):
+                    s._routes["cma/local"].client.upsert(
+                        value, user_id="local", key=key
+                    )
+
+                def allow(client, keys):
+                    params = dict(source="cma/local", keys=keys, client=client, hours=1)
+                    preview = links.run(s, "preview", **params)
+                    r = links.run(
+                        s, "install", review_id=preview["review_id"], **params
+                    )["links"]["rows"][-1]
+                    opts = dict(item=r["item"])
+                    plan = links.run(s, "automatic", **opts)
+                    links.run(s, "automatic", **opts, review_id=plan["review_id"])
+                    return r
+
+                first = allow("claude", ["launch"])
+                other = allow("codex", ["private"])
+                action = dict(
+                    cwd=str(project), session_id="test", hook_event_name="SessionStart"
+                )
+                handle(s._file, first["link"], action)
+                handle(
+                    s._file,
+                    first["link"],
+                    dict(
+                        action, hook_event_name="Stop", last_assistant_message="handoff"
+                    ),
+                )
+                self.assertNotIn("handoff", str(handle(s._file, other["link"], action)))
+                self.assertEqual(
+                    handle(s._file, first["link"], dict(action, cwd=str(base))), {}
+                )
+                self.assertIn("handoff", str(handle(s._file, first["link"], action)))
+                hooks = project / ".codex/hooks.json"
+                hooks.write_text('{"hooks":{"Stop":[{"hooks":[]}]}}')
+                self.assertEqual(links.status(s)["rows"][-1]["state"], "modified")
+                with self.assertRaises(ValueError):
+                    handle(s._file, other["link"], action)
+                links.run(s, "revoke", item=first["item"])
+                self.assertFalse(list(data.glob("last-*.json")))
+                with self.assertRaises(PermissionError):
+                    handle(s._file, first["link"], action)

@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
 
-from . import links, managed_mem0, trials
+from . import links, managed_mem0, trials, services
 from .backends import namespace
 from .bridge import Bridge, available
 from .catalog import Catalog, field
@@ -229,6 +229,7 @@ class Studio(BoundRouter):
 
         self._tickets = Tickets()
         self._seen = saved.get("seen", {})
+        self._owned = {}
         self._bindings = saved.get("bindings", {})
         self._trials = saved.get("trials", {})
         self._trial_writes = {}
@@ -242,7 +243,9 @@ class Studio(BoundRouter):
                 try:
                     if p["secret"] or p["pin"] != self._pin(name):
                         raise ValueError("Reauthorization required")
-                    self._connect(name, p["values"], False, save=False)
+                    self._connect(
+                        name, p["values"], False, save=False, managed=p.get("managed")
+                    )
                     if "instance" in p:
                         self._profiles[name]["instance"] = p["instance"]
                 except Exception:
@@ -431,7 +434,7 @@ class Studio(BoundRouter):
             return JsonSearch(url=url, token=token, allowed_hosts=self.hosts, **opts)
         raise ValueError("Unknown engine")
 
-    def _connect(self, name, values, hybrid, *, save, staged=False):
+    def _connect(self, name, values, hybrid, *, save, staged=False, managed=None):
         card = self.cards[name]
         fields = {v["name"]: v for v in card["fields"]}
         if (
@@ -460,6 +463,27 @@ class Studio(BoundRouter):
             "pin": self._pin(name),
         }
         with ExitStack() as pending:
+            if name in self._owned:
+                raise ValueError("Disconnect managed service first")
+            if managed is not None:
+                from .services import launch, ORIGINS, PINS
+
+                if (
+                    name not in ORIGINS
+                    or name in self._stacks
+                    or managed.get("pin") != PINS[name]
+                ):
+                    raise ValueError("Disconnect before deploying")
+                if not save and name not in services.installed(self.root):
+                    raise ValueError("Reinstall from Studio")
+                proc, port = launch(
+                    pending, self.root, name, managed["url"], managed["model"]
+                )
+                profile["managed"] = managed
+                profile["values"] = {}
+                options = {"url": f"http://127.0.0.1:{port}"}
+                self._owned[name] = (proc, port)
+                pending.callback(self._owned.pop, name, None)
             native = self._open(name, options.copy())
             if callable(getattr(native, "close", None)):
                 pending.callback(native.close)
@@ -474,7 +498,7 @@ class Studio(BoundRouter):
                 routes[name + "/native"] = Route(native, writable=writable)
                 routes[name + "/cma"] = Route(HybridEngine(native), writable=writable)
                 key = name + ("/cma" if hybrid else "/native")
-                if save or staged or name == "mem0":
+                if save or staged or name == "mem0" or managed is not None:
                     probe = native.search(
                         "OpenCMA connection check",
                         user_id=self._scope[0],
@@ -504,6 +528,13 @@ class Studio(BoundRouter):
 
     def uninstall(self, name):
         with self._guard:
+            if (
+                name in services.ORIGINS
+                and not self._closed
+                and name not in self._profiles
+            ):
+                services.uninstall(self.root, name)
+                return self.state()
             if (
                 self._closed
                 or name != "mem0"
@@ -550,6 +581,23 @@ class Studio(BoundRouter):
                 )
             self.memcog = install_memcog(self.root)
             self.cards["memcog"].pop("disabled", None)
+            return self.state()
+
+    def deploy(self, name, url, model):
+        from .services import PINS, ORIGINS
+
+        with self._guard:
+            if name not in ORIGINS:
+                raise ValueError("No local deployment")
+            self._connect(
+                name,
+                {},
+                False,
+                save=True,
+                managed=dict(url=url, model=model, pin=PINS[name]),
+            )
+            trials.restore(self, target=name)
+            self._policy()
             return self.state()
 
     def configure(self, name, values, hybrid=False):
@@ -604,12 +652,24 @@ class Studio(BoundRouter):
             if name == "cma" or name not in self._profiles:
                 raise ValueError("Cannot detach provider")
             profiles = {k: v for k, v in self._profiles.items() if k != name}
+            removed = {name}
+            if name in self._owned:
+                removed.update(
+                    k
+                    for k, v in self._trials.items()
+                    if v["target"] == name and v.get("checkpoint")
+                )
             routes = {
-                k: v for k, v in self._routes.items() if not k.startswith(name + "/")
+                k: v
+                for k, v in self._routes.items()
+                if k.partition("/")[0] not in removed
             }
             default = self._default if self._default in routes else None
-            self._save(profiles, default, (name,))
-            self._forget_scores(name)
+            self._save(profiles, default, tuple(removed))
+            for item in removed:
+                self._forget_scores(item)
+                if item != name and item in self._stacks:
+                    self._stacks.pop(item).close()
             self._profiles = profiles
             self._routes = MappingProxyType(routes)
             self._default = default
@@ -747,6 +807,16 @@ class Studio(BoundRouter):
     def state(self):
         with self._guard:
             return dict(
+                installed_services=services.installed(self.root),
+                services={
+                    k: dict(
+                        pid=proc.pid,
+                        port=port,
+                        alive=proc.poll() is None,
+                        **self._profiles[k]["managed"],
+                    )
+                    for k, (proc, port) in self._owned.items()
+                },
                 cards=list(self.cards.values()),
                 profiles={
                     k: v["values"]
@@ -781,9 +851,24 @@ class Studio(BoundRouter):
                 raise RuntimeError("Closed studio")
             if args[0] != "add":
                 return super()._run(*args, **kwargs)
+            from . import vault
+
             key = self._resolve(args[2], "add")
+            provider = key.partition("/")[0]
+            ticket = (
+                vault.begin(self, provider, args[1])
+                if provider in self._owned
+                else None
+            )
             try:
                 result = super()._run(*args, **kwargs)
+                if ticket:
+                    from .backends import WriteUnconfirmed
+
+                    try:
+                        vault.confirm(self, ticket, result)
+                    except Exception:
+                        raise WriteUnconfirmed(provider, ticket) from None
             except Exception:
                 self._doctor.unconfirmed[key] += 1
                 raise

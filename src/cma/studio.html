@@ -135,6 +135,18 @@ dialog::backdrop{background:#112b3170}
 </div>
 <div id="past"></div>
 </details>
+<details class="tool" id="vault"><summary>历史迁移与恢复点</summary>
+<p id="vaultHelp"></p>
+<div class="row" id="vaultCreate"><input id="vaultLabel" maxlength="72" placeholder="恢复点名称" aria-label="恢复点名称"><button id="vaultSave">保存当前历史</button>
+<button id="vaultScan" hidden>从引擎原库重建</button></div>
+<p>完整历史留在本地，包含已被替换的内容。恢复至可写 CMA 新库，或将可公开索引的当前事实复制到只读引擎副本。原库和其他副本保持不变。</p>
+<button id="vaultList">查看恢复点</button><p id="vaultInfo"></p>
+<div id="vaultControls" hidden>
+<label>版本<select id="checkpoint"></select></label>
+<label>恢复到<select id="vaultTarget"></select></label>
+<div class="row"><button id="vaultPlan">预览迁移</button><button id="vaultExport">下载完整归档</button></div>
+<p id="vaultReport"></p><button id="vaultApply" hidden>建立副本并切换</button></div>
+</details>
 <details class="tool" id="versions"><summary>版本、分支与合并</summary>
 <p id="versionHelp"></p>
 <div id="branchTools">
@@ -148,7 +160,8 @@ dialog::backdrop{background:#112b3170}
 <hr>
 <label>新副本名称<input id="branchName" maxlength="72" placeholder="例如 黑色方案"></label>
 <small>分叉时保存当前线程的完整快照，包括旧版本。恢复和合并都生成独立副本，保留原库。</small>
-<div class="row"><button id="fork">保存快照并分叉</button><button id="recover">从分叉点恢复</button><button id="compareBase">与来源比较</button></div>
+<label id="chooseBase">合并目标 · 来源或分叉点一致的同级分支<select id="against"></select></label>
+<div class="row"><button id="fork">保存快照并分叉</button><button id="recover">从分叉点恢复</button><button id="compareBase">三方比较</button></div>
 <div id="mergePanel" hidden>
 <p id="diffTitle"></p><div id="diffRows" class="factList"></div>
 <button id="merge" class="primary">合并到新副本</button></div>
@@ -162,6 +175,9 @@ dialog::backdrop{background:#112b3170}
 <label>共同问题<input id="sameQuery" required maxlength="8192"></label>
 <small>分别调用两次检索。外部服务可能收费，请确认两个引擎均可接收此问题。不会切换默认引擎。</small>
 <button id="compareNow">并排检索</button></form><div id="pairs"></div>
+<label>批量比较 · 每行一个问题和期望短语，用竖线分隔<textarea id="examples" maxlength="32000" placeholder="Atlas 海报 | 黑色"></textarea></label>
+<small>最多 50 题。每题按交替顺序检索两条路线，只发送问题。按前五条返回记录包含短语计分，失败计零。结果不代表生成回答正确率。</small>
+<button id="batchCompare">运行对比</button><div id="batchRows"></div>
 </details>
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
@@ -317,8 +333,23 @@ function showMarket(){
      if(!confirm('仅删除受管 Mem0 运行包和它的独立依赖？数据保留，其他工作区需要重新安装后才能再次连接。'))return
      run(async()=>{const info=await api('/studio/uninstall',{name:c.name});return ()=>{show(info);notice('已卸载运行包，记忆库保留。')}})
     },'quiet'))
-    if(!on||c.name!=='mem0')foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
+    if(!on||(c.name!=='mem0'&&!state.services[c.name]))foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
   }else foot.append(button('使用',()=>choose('cma/local')))
+  if(['everos','hindsight'].includes(c.name)&&!on){
+   const box=el('details',''),url=el('input',''),model=el('input','')
+   url.value='http://127.0.0.1:11434/v1';model.placeholder='本机模型 ID'
+   url.setAttribute('aria-label','本机模型地址');model.setAttribute('aria-label','模型 ID')
+   box.append(el('summary','在本机部署'),el('small','需要 Python 3.12+、Git 和已运行的本机模型。首次下载依赖，可能耗时数分钟。服务只监听本机，请在可信设备使用。'),url,model,button('安装并启动',()=>{
+    if(!model.value.trim())return model.focus()
+    if(!confirm('将安装固定版本的官方源码及依赖，并使用本机模型处理记忆。通过 Studio 写入的原文和回执将留存在本地历史库，断开或删除上游记忆不会删除副本。工作区下次打开时会尝试重启。继续？'))return
+    run(async()=>{notice('安装、启动并检查服务中…');const data=await api('/studio/deploy',{name:c.name,values:{url:url.value.trim(),model:model.value.trim()}});return ()=>{show(data);notice('本地服务已就绪。断开连接会停止受管进程。')}})
+   },'primary'))
+   foot.append(box)
+   if(state.installed_services.includes(c.name)&&!state.reconnect.includes(c.name))foot.append(button('卸载运行包',()=>{
+    if(!confirm('仅移除经校验的官方源码副本和运行依赖。数据库、日志、恢复点和其他个人数据留在本机。继续？'))return
+    run(async()=>{const data=await api('/studio/uninstall',{name:c.name});return ()=>{show(data);notice('已移除运行包，数据保留。')}})
+   },'quiet'))
+  }
   a.append(head,el('p',c.summary),foot);$('grid').append(a)
  }
  if(!$('grid').childElementCount)$('grid').append(el('p','没有匹配的引擎。试试 JSON API 或 OpenCMA 服务。'))
@@ -358,10 +389,60 @@ function moveScope(){
  $('boundary').textContent=(required?'有引擎仅支持检索。':'')+'填写查询会在两个库各取最多 64 条匹配记录。确认时会重新读取，远端引擎可能收费。'
 }
 let inspected=null,mergePlan=null
+function resetVault(){
+ $('vaultControls').hidden=true;$('vaultLabel').value='';$('vaultInfo').textContent=''
+ $('checkpoint').replaceChildren();$('vaultTarget').replaceChildren();clearPlan()
+}
+function clearPlan(){
+ $('vaultReport').textContent='';$('vaultApply').hidden=true;$('vaultApply').onclick=null
+}
+function listPoints(data){
+ resetVault()
+ $('vaultInfo').textContent=data.commits.length+' 个恢复点 · '+data.blocks+' 个独立数据块 · '+data.pending+' 笔未确认写入'
+ $('vaultControls').hidden=!data.commits.length
+ for(const r of data.commits)$('checkpoint').add(new Option(r.label+' · '+display(r.source)+' · '+new Date(r.at).toLocaleString(),r.item))
+ const prior=state.trials.find(t=>t.route.split('/')[0]===state.default?.split('/')[0])?.checkpoint
+ if(prior&&data.commits.some(r=>r.item===prior))$('checkpoint').value=prior
+ for(const t of data.targets)$('vaultTarget').add(new Option(t==='cma'?'CMA · 全部版本':t+' · 仅索引当前事实',t))
+}
+$('checkpoint').onchange=$('vaultTarget').onchange=clearPlan
+$('vaultList').onclick=()=>run(async()=>{const v=await api('/studio/vault/list',{});return ()=>listPoints(v)})
+$('vaultScan').onclick=()=>savePoint(true)
+$('vaultSave').onclick=()=>savePoint(false)
+function savePoint(native){return run(async()=>{
+ const label=$('vaultLabel').value.trim()
+ if(!label)throw Error('请输入恢复点名称。')
+ if(native&&!confirm('将两次扫描本机受管服务的当前作用域，保存原始输入。Hindsight 读取现存文档，EverMemOS 读取输入日志，可能包含已从索引删除的消息。不会复制推理图、内部版本或附件。继续？'))return ()=>notice('已取消。')
+ const v=await api('/studio/vault/save',{source:state.default,label,native})
+ return ()=>{listPoints(v);notice('恢复点已保存。')}
+})}
+$('vaultExport').onclick=()=>run(async()=>{
+ const item=$('checkpoint').value
+ const v=await api('/studio/vault/download',{item})
+ return ()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([v.archive],{type:'application/json'}))
+ a.href=url;a.download='history-'+item+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+})
+$('vaultPlan').onclick=()=>run(async()=>{
+ clearPlan()
+ const input={item:$('checkpoint').value,target:$('vaultTarget').value}
+ const r=await api('/studio/vault/preview',input)
+ return ()=>{
+  $('vaultReport').textContent=r.revisions+' 条版本 · '+r.events+' 个事件 · '+r.vectors+' 个向量 · 恢复时到期 '+r.expired+' 条。'+(r.target==='cma'?'恢复完整归档。':'可索引 '+r.indexed+' 条，其他内容仅保存在恢复点中。'+(r.target==='mem0'&&r.indexed>128?'当前 Mem0 校验上限 128 条，请改选其他目标。':''))
+  if(r.target!=='cma'&&r.journal)$('vaultReport').textContent+=' 该来源是原始日志，全部消息将重新索引，可能包含过时内容。'
+  if(['everos','hindsight'].includes(r.target))$('vaultReport').textContent+=' 本地模型将逐条重新提取，可能需要较长时间。失败时上游可能保留隔离副本。'
+  $('vaultApply').hidden=r.target!=='cma'&&(!r.indexed||(r.target==='mem0'&&r.indexed>128))
+  $('vaultApply').onclick=()=>run(async()=>{
+   if(r.target!=='cma'&&!confirm($('vaultReport').textContent+' 继续？'))return ()=>notice('已取消。')
+   const data=await api('/studio/vault/apply',{...input,review_id:r.review_id})
+   return ()=>{show(data);notice('已切换到新副本，可在迁移记录中返回原库。')}
+  })
+ }
+})
 function resetVersions(){
+ resetVault()
  inspected=null;mergePlan=null
- for(const id of ['branchList','versionHelp','factRows','factCount','revisionList','diffTitle','diffRows','left','right','pairs'])$(id).replaceChildren()
- for(const id of ['branchName','slot','slotValue','sameQuery'])$(id).value=''
+ for(const id of ['against','batchRows','branchList','versionHelp','factRows','factCount','revisionList','diffTitle','diffRows','left','right','pairs'])$(id).replaceChildren()
+ for(const id of ['examples','branchName','slot','slotValue','sameQuery'])$(id).value=''
  $('factTools').hidden=true;$('mergePanel').hidden=true
 }
 function versionsPanel(){
@@ -371,6 +452,10 @@ function versionsPanel(){
  $('versionHelp').textContent=local?'当前工作区 · '+display(state.default):'请切到本地 CMA 库，或先将外部事实迁移到 CMA 副本。'
  const branches=state.trials.filter(t=>t.label)
  const onBranch=branches.some(t=>t.route===state.default)
+ $('chooseBase').hidden=!onBranch
+ $('against').add(new Option('直接来源',''))
+ if(onBranch)for(const t of branches)if(t.route!==state.default&&t.available&&t.source===branches.find(x=>x.route===state.default).source)$('against').add(new Option(trialName(t),t.route))
+ $('against').onchange=()=>{mergePlan=null;$('mergePanel').hidden=true}
  $('recover').hidden=$('compareBase').hidden=!onBranch
  for(const t of branches){
   const row=el('div','','row')
@@ -432,7 +517,7 @@ function publishVersion(action,more={}){
 $('fork').onclick=()=>publishVersion('fork')
 $('recover').onclick=()=>publishVersion('restore')
 $('compareBase').onclick=()=>run(async()=>{
- const data=await branchCall('diff')
+ const data=await branchCall('diff',{against:$('against').value||null})
  return ()=>{
   mergePlan=data;$('mergePanel').hidden=false
   $('diffTitle').textContent='以 '+display(data.parent)+' 的当前快照为底。仅应用所选键的最新值。受保护键及分支上 '+data.unkeyed+' 条无键记录不参与合并。'
@@ -454,7 +539,37 @@ $('compareBase').onclick=()=>run(async()=>{
   $('diffRows').onchange=sync;sync()
  }
 })
-$('merge').onclick=()=>publishVersion('merge',{review_id:mergePlan.review_id,decisions:Object.fromEntries([...$('diffRows').querySelectorAll('select')].map(p=>[p.dataset.key,p.value]))})
+$('merge').onclick=()=>publishVersion('merge',{against:mergePlan.parent,review_id:mergePlan.review_id,decisions:Object.fromEntries([...$('diffRows').querySelectorAll('select')].map(p=>[p.dataset.key,p.value]))})
+$('batchCompare').onclick=()=>run(async()=>{
+ const cases=$('examples').value.trim().split(/\r?\n/).map(x=>x.split('|').map(t=>t.trim()))
+ const engines=[$('left').value,$('right').value]
+ if(cases.length>50||cases.some(x=>x.length!==2||x.some(y=>!y))||!engines[1]||engines[0]===engines[1])throw Error('请选择两个引擎并输入 1–50 行问题 | 期望短语。')
+ if(!confirm('将分别向 '+engines.join(' 和 ')+' 发送 '+cases.length+' 个问题，外部服务可能收费。继续？'))return ()=>notice('已取消。')
+ const results=engines.map(()=>[]),start=epoch
+ for(const [i,[query,expected]] of cases.entries()){
+  for(const j of [i%2,1-i%2]){
+   if(start!==epoch)return ()=>{}
+   notice('检索 '+(i+1)+' / '+cases.length+' · '+engines[j])
+   try{
+    const v=await api('/v1/search',{engine:engines[j],query,limit:5})
+    const rank=v.results.slice(0,5).findIndex(r=>r.memory.toLowerCase().includes(expected.toLowerCase()))+1
+    results[j].push({rank,ms:v.routing.attempts.at(-1).elapsed_ms,tokens:v.routing.reported_usage?.total_tokens??null})
+   }catch{results[j].push({error:true})}
+  }
+ }
+ return ()=>{
+  $('batchRows').replaceChildren()
+  results.forEach((rows,i)=>{
+   const valid=rows.filter(r=>!r.error),metered=valid.filter(r=>r.tokens!==null)
+   const ms=valid.length?Math.round(valid.reduce((s,r)=>s+r.ms,0)/valid.length)+' ms':'未知'
+   const tokens=metered.length?metered.reduce((s,r)=>s+r.tokens,0)+' tokens（'+metered.length+' 次有报告）':'用量未知'
+   const box=el('article','');box.append(el('strong',display(engines[i])),el('p','命中 '+rows.filter(r=>r.rank).length+'/'+rows.length+' · 失败 '+(rows.length-valid.length)+' · 平均 '+ms+' · '+tokens))
+   box.append(el('small',rows.map((r,n)=>(n+1)+' · '+(r.error?'失败':r.rank?'第 '+r.rank+' 条':'未命中')).join('　')))
+   $('batchRows').append(box)
+  })
+  notice('对比完成。')
+ }
+})
 $('compareForm').onsubmit=e=>{
  e.preventDefault()
  const routes=[$('left').value,$('right').value],query=$('sameQuery').value
@@ -673,6 +788,14 @@ function linksPanel(data){
   box.append(el('p',display(r.source)+'　'+r.keys.join('、')+'　截止 '+new Date(r.expires*1000).toLocaleString()))
   box.append(el('small',r.file+' · '+r.link))
   if(r.state==='cleanup')box.append(el('p','配置已更改或属于另一项目。请核对对应文件，手动移除上述条目后重试。','warn'))
+  if(r.automatic)box.append(el('p','已登记自动接续 · 需宿主批准并启用 Hook'))
+  else if(r.state==='ready'&&['codex','claude'].includes(r.client))box.append(button('启用自动接续',()=>run(async()=>{
+   const review=await api('/studio/links/automatic',{item:r.item})
+   const ok=confirm('将修改 '+review.file+'，注册 SessionStart 和 Stop。\n'+review.command+'\n客户端每回合结束后在本机保存最后回复的末尾 2048 字符，可能包含敏感信息。下次会话将注入选定事实及最近回复，仅共享给同项目、分支、来源及同一组选中记忆的自动接续客户端。撤权可清理。是否同意？')
+   if(!ok)return ()=>notice('已取消。')
+   const next=await api('/studio/links/automatic',{item:r.item,review_id:review.review_id})
+   return ()=>{show(next);notice('已登记。请在宿主中批准项目 Hook。')}
+  })))
   box.append(button(r.state==='cleanup'?'重试清理':'撤销订阅',()=>{
    if(!confirm('撤销此订阅？最后一项撤销时会移除本工具写入且未改动的客户端配置。'))return
    run(async()=>{const info=await api('/studio/links/revoke',{item:r.item});return ()=>{show(info);notice(info.links.rows.some(v=>v.item===r.item)?'已撤权，需核对配置。':'已撤销，建议重新加载客户端。')}})
@@ -718,6 +841,7 @@ function doctorPanel(data){
  $('healthTitle').textContent='Memory Doctor · 重复提交 '+count(h.repeats)+(audit?' · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified:'')
  const note=(t,warning=false)=>box.append(el('p',t,warning?'warn':''))
  for(const r of data.links.rows)if(!['ready','paused','other'].includes(r.state))note(clients[r.client]+' · '+r.file+' · 请在只读订阅中检查'+(r.state==='cleanup'?'撤权后的残留配置':r.state==='expired'?'过期授权':'配置变化'),true)
+ for(const [k,v] of Object.entries(data.services))note(k+' · 受管进程 '+v.pid+' · 127.0.0.1:'+v.port+' · '+v.model+(v.alive?' · 运行中':' · 已退出'),!v.alive)
  if(h.mem0_worker)note('Mem0 · 受管进程 '+h.mem0_worker.pid+(h.mem0_worker.running?' 正在运行，断开连接可停止。':' 已退出，请断开后重新启用。'),!h.mem0_worker.running)
  note('工作台本次运行 · 同库 60 秒内相同文本被多次接受才计重复提交。原生与混合共用一份存储。')
  for(const [name,n] of Object.entries(h.repeats))note(name+' · 重复提交 '+n+' 次。请核对写入回执和自动 Hook，后端可能已去重。',true)
@@ -759,6 +883,10 @@ function show(data){
  $('identity').textContent=data.user+' / '+data.thread
  doctorPanel(data)
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
+ const journal=data.services[selected]
+ $('vaultScan').hidden=!journal
+ $('vaultCreate').hidden=!journal&&!active?.endsWith('/local')
+ $('vaultHelp').textContent=journal?'保存当前历史会归档本工作区的写入日志、时间和回执。若原库比工作台更早投入使用，可单独扫描原库。':active?.endsWith('/local')?'保存当前用户和线程的全部版本、事件、依赖与向量。':'此来源未开放完整历史，可恢复此前的存档。'
  const cur=data.cards.find(c=>c.name===selected)
  const trial=data.trials.find(t=>t.name===selected),local=active?.endsWith('/local')
  $('current').textContent=trial?trialName(trial):cur?.title||'选择一个引擎'

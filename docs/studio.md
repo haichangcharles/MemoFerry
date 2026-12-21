@@ -1,6 +1,6 @@
-# OpenCMAmemory Studio 0.27
+# OpenCMAmemory Studio 0.29
 
-[查看图解和验证记录](verification-0.27.md) · Memory Doctor、可回退迁移与跨 Agent 交接。
+[本机部署、自动接续和恢复点](verification-0.29.md) · [项目授权和本地 Mem0](verification-0.28.md) · [早期图解和验证记录](verification-0.27.md) · Memory Doctor、可回退迁移与跨 Agent 交接。
 
 在一个本地界面管理记忆引擎。已有引擎先选卡片，新服务先试字段映射。演示可以全程离线。
 
@@ -27,8 +27,8 @@ python3 start_studio.py
 |---|---|---|
 | CMA | 无 | 本机存储、检索、归档 |
 | Otter | 无 | 原生、混合、写入 |
-| Hindsight | 已运行的 Hindsight API，地址，按需提供密钥 | retain、recall、混合 |
-| EverMemOS | 已运行的 EverOS v2，地址，按需提供 Bearer 密钥 | add、flush、关键词检索、混合 |
+| Hindsight | 本机部署，或填写 Hindsight API 地址和可选密钥 | retain、recall、混合 |
+| EverMemOS | 本机部署，或填写 EverOS v2 地址和可选密钥 | add、flush、关键词检索、混合 |
 | MemCog | macOS 或 Linux、Git、Python 3.12+、官方固定版本。可在卡片授权下载，也可预先传 --memcog 目录 | 本机文件检索。写入和问答依赖本机 OpenAI 兼容模型，需填写地址与名称。工作台仅提供写入和检索 |
 | OpenCMA 服务 | 地址、对端路由、与当前用户及线程绑定的令牌 | 按对端能力开放 |
 | JSON API | POST 地址、字段名、可选写入路径 | 表单适配，无需 Python SDK |

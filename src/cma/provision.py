@@ -51,7 +51,12 @@ def _checkout(path, origin, revision, package):
 
     git("init", "-q")
     git("remote", "add", "origin", origin)
-    git("sparse-checkout", "set", "--cone", package)
+    git(
+        "sparse-checkout",
+        "set",
+        "--cone",
+        *([package] if isinstance(package, str) else package),
+    )
     git(
         "fetch",
         "--no-tags",
@@ -62,7 +67,10 @@ def _checkout(path, origin, revision, package):
     )
     git("checkout", "-q", "--detach", revision)
     if git("rev-parse", "HEAD").decode() != revision or git(
-        "status", "--porcelain", "--", package
+        "status",
+        "--porcelain",
+        "--",
+        *([package] if isinstance(package, str) else package),
     ):
         raise ValueError("Unable to verify the source tree")
 

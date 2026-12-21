@@ -64,6 +64,16 @@ class Transfer(BaseModel):
     delta: bool | None = None
 
 
+class VaultRequest(BaseModel):
+    native: bool | None = None
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    item: str | None = Field(None, min_length=32, max_length=32)
+    source: str | None = Field(None, max_length=128)
+    target: str | None = Field(None, max_length=32)
+    label: str | None = Field(None, max_length=72)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+
+
 class LinkRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
     source: str | None = Field(None, min_length=1, max_length=128)
@@ -81,6 +91,7 @@ class BranchRequest(BaseModel):
     value: str | None = Field(None, min_length=1, max_length=8192)
     label: str | None = Field(None, min_length=1, max_length=72)
     review_id: str | None = Field(None, min_length=64, max_length=64)
+    against: str | None = Field(None, min_length=1, max_length=128)
     decisions: dict[str, str] | None = Field(None, max_length=4096)
 
 
@@ -215,6 +226,17 @@ def create_studio(studio, admin_token, *, client_token=None):
             pass
         raise HTTPException(403, "Handoff unavailable")
 
+    @app.post("/studio/vault/{action}", dependencies=[Depends(admin)])
+    def vault_action(action: str, body: VaultRequest):
+        from .vault import run
+
+        try:
+            return run(studio, action, **body.model_dump(exclude_none=True))
+        except Exception:
+            raise HTTPException(
+                409, "历史操作未完成。请检查来源、未确认写入、可索引内容和副本校验。"
+            ) from None
+
     @app.post("/studio/links/{action}", dependencies=[Depends(admin)])
     def link(action: str, body: LinkRequest):
         from .links import run
@@ -255,6 +277,14 @@ def create_studio(studio, admin_token, *, client_token=None):
     @app.post("/studio/{action}", dependencies=[Depends(admin)])
     def change(action: str, body: StudioRequest):
         try:
+            if action == "deploy":
+                try:
+                    return studio.deploy(body.name, **body.values)
+                except Exception:
+                    raise HTTPException(
+                        409,
+                        "本机启动失败，请确认 Python 3.12+、Git、软件源和本机 /v1/models 中的模型名。服务日志位于工作区 managed 下。",
+                    ) from None
             if action == "uninstall":
                 try:
                     return studio.uninstall(body.name)

@@ -209,7 +209,7 @@ class Worker:
         self.close()
 
 
-def open_local(root):
+def open_local(root, *, data=None):
     if not installed(root):
         raise ValueError("Install the reviewed Mem0 package first")
     folder = _dir(root)
@@ -217,7 +217,7 @@ def open_local(root):
     try:
         if marker.read() != PIN + " " + fingerprint(folder):
             raise ValueError("Local Mem0 install changed")
-        worker = Worker(folder / "lib", root / "mem0-local")
+        worker = Worker(folder / "lib", data or root / "mem0-local")
     except BaseException:
         marker.close()
         raise

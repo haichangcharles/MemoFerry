@@ -15,10 +15,11 @@ _FILES = (
     ".vscode/mcp.json",
     ".claude/settings.json",
     ".claude/settings.local.json",
+    ".codex/hooks.json",
     ".codex/config.toml",
 )
 _NAMES = re.compile(
-    r"memory|mem0|openmem|opencma|everos|evermem|hindsight|memcog|agmem|memfork|cognee",
+    r"cma\.continuity|memory|mem0|openmem|opencma|everos|evermem|hindsight|memcog|agmem|memfork|cognee",
     re.IGNORECASE,
 )
 
@@ -194,6 +195,7 @@ def _config(project, rel):
     if not project or rel not in (
         ".claude/settings.json",
         ".claude/settings.local.json",
+        ".codex/hooks.json",
     ):
         raise ValueError("Not a supported project file")
     root = Path(project).expanduser()

@@ -9,6 +9,7 @@ import shutil
 from types import MappingProxyType
 from uuid import uuid4
 
+from . import projection
 from .backends import namespace
 from .client import Memory
 from .native import open_engine
@@ -204,10 +205,22 @@ def _open(s, name, record, stack, create=False):
     if not path.is_dir() or record["pin"] != s._pin(target):
         raise ValueError("Missing trial or changed provider")
     db = path / "memory.sqlite3"
-    if db.is_symlink() or (not create and target != "agmem" and not db.is_file()):
+    if db.is_symlink() or (
+        not create
+        and target not in ("mem0", "agmem", *projection.TARGETS)
+        and not db.is_file()
+    ):
         raise ValueError("Missing trial database")
     if target == "cma":
         client = open_engine("cma", storage=db)
+    elif target in projection.TARGETS and record.get("checkpoint"):
+        client = projection.Projection(s, name, target)
+    elif target == "mem0" and record.get("checkpoint"):
+        from .managed_mem0 import open_local
+
+        if not create and not (path / "index").is_dir():
+            raise ValueError("Missing Mem0 store")
+        client = open_local(s.root, data=path)
     elif target == "otter":
         client = open_engine(
             "otter", registry=s.packages.registry("otter"), path=str(db)
@@ -224,20 +237,26 @@ def _open(s, name, record, stack, create=False):
     if target == "cma":
         return client, {name + "/local": Route(client)}
     return client, {
-        name + "/native": Route(client),
-        name + "/cma": Route(HybridEngine(client)),
+        name + "/native": Route(client, writable=not record.get("checkpoint")),
+        name + "/cma": Route(
+            HybridEngine(client), writable=not record.get("checkpoint")
+        ),
     }
 
 
-def restore(s):
+def restore(s, target=None):
     for name, entry in s._trials.items():
+        if target is not None and (entry["target"] != target or name in s._stacks):
+            continue
         try:
             with ExitStack() as stack:
                 _, routes = _open(s, name, entry, stack)
                 s._routes = MappingProxyType({**s._routes, **routes})
                 s._stacks[name] = stack.pop_all()
+                s._warnings = [w for w in s._warnings if w != name]
         except Exception:
-            s._warnings.append(name)
+            if name not in s._warnings:
+                s._warnings.append(name)
 
 
 def _populate(client, scope, selected):
@@ -343,6 +362,7 @@ def history(s):
             dict(
                 name=name,
                 label=t.get("label"),
+                checkpoint=t.get("checkpoint"),
                 target=t["target"],
                 source=source,
                 created=t["created"],

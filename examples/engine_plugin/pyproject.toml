@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "opencma-example-engine"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["context-map-agent[ranking]>=0.21.0.dev1,<0.29"]
+dependencies = ["context-map-agent[ranking]>=0.21.0.dev1,<0.30"]
 
 [project.entry-points."opencma.engines"]
 hybrid = "opencma_hybrid:ENGINE"

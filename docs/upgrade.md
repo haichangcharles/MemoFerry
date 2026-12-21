@@ -2,6 +2,8 @@
 
 A package release, SQLite schema and reader policy have separate versions. Installing a new package does not select a future experiment. Pin the package and the desired policy in your application.
 
+SDK 0.21 adds [Engine API 1](engines.md) and keeps the 0.20 storage format. Switch registered engines by name without rewriting ordinary history. Keep a backup for write experiments. Changing the reader cannot undo committed edits or transfer a native store. Re-preview pending plans after an upgrade.
+
 SDK 0.20 adds [Writer API 1](writer-api.md) and [Context Plan 1](context-plan.md). Managed schema 4 requires a pre-upgrade backup for downgrading to 0.18 or 0.19. Read logging is enabled by the supplied service.
 
 ## R33 today

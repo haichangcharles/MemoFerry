@@ -30,6 +30,18 @@ with Memory(":memory:") as m:
 - 在异步应用中使用 `async with AsyncMemory(...) as m`，对读写调用加 await，m.explain() 直接读取当前任务的诊断。取消等待后写入仍可能完成。
 - 从 Mem0 迁移时先核对[支持范围与保留策略](framework-parity.md)。0.20.0 可选保留明确的绝对过期时间。
 
+## 0.21.0 算法接入
+
+默认 CMA 和 R33 保持不变，八个阶段可以按需替换。[接入文档](engines.md) 包含 Mem0 原生调用、实时交集检索、LangGraph Store 和独立插件。运行下面的命令可在本地比较两种读法，并演示线程恢复、版本更新、依赖失效、人工审核和切回 CMA。
+
+```bash
+python -m pip install '.[ranking]' ./examples/engine_plugin ./examples/writer_plugin
+python examples/verify_engine.py
+python examples/managed_turn.py
+```
+
+示例采用显式指令演示插件编排。实际语义判断和自动化决策取决于接入的算法。
+
 ## 0.20.0 工程入口
 
 先备份数据库并退出旧进程。普通历史沿用 schema 3。启用生命周期、计划、向量持久化、反馈或读取回执后会进入 schema 4，降级旧包须恢复备份。算法切换可直接回到 r33。

@@ -49,7 +49,18 @@ class Rating(Payload):
     rating: int = Field(ge=-1, le=1)
 
 
-def create_app(memory, grants, *, close=False):
+class AgentTurn(Payload):
+    text: str = Field(min_length=1, max_length=64000)
+    thread: str | None = None
+
+
+class AgentApply(Apply):
+    thread: str | None = None
+
+
+def create_app(memory, grants, *, close=False, enable_planning=False):
+    if type(enable_planning) is not bool:
+        raise TypeError("enable_planning must be a boolean")
     if not grants or not all(
         isinstance(k, str)
         and len(k) >= 24
@@ -168,6 +179,25 @@ def create_app(memory, grants, *, close=False):
         return memory.apply_plan(
             body.plan, token=body.token, actor="human", **access.plan_scope()
         )
+
+    if enable_planning:
+
+        @app.post("/v1/agent/plan")
+        def propose(body: AgentTurn, access: Access = Depends(auth)):
+            return memory.plan_turn(body.text, **access.plan_scope(body.thread))
+
+        @app.post("/v1/agent/reflect/{thread}")
+        def reflect(thread: str, access: Access = Depends(auth)):
+            return memory.reflect(**access.scope(thread, writing=True))
+
+        @app.post("/v1/agent/apply")
+        def commit_agent(body: AgentApply, access: Access = Depends(auth)):
+            return memory.apply_plan(
+                body.plan,
+                token=body.token,
+                actor="agent",
+                **access.plan_scope(body.thread),
+            )
 
     return app
 

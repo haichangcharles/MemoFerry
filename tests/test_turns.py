@@ -184,6 +184,7 @@ class Turns(unittest.TestCase):
         with Memory(
             ":memory:", extractor=stage("extractor", lambda r: ()), writer=W
         ) as m:
+            self.assertIsNone(m.plan_turn("x", thread_id="poster", **A)["token"])
             m.add("test", **S)
             self.assertIsNone(m.plan_turn("x", thread_id="poster", **A)["token"])
         for val in (["a"], ("",), ("x",) * 65):

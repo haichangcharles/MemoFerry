@@ -1,6 +1,6 @@
 # 开源记忆框架的接口对照与复用
 
-范围为 OpenCMAmemory 0.20.0 的本地 Python SDK。下表比对公开文档、数据结构与本仓库测试，未在其他系统上跑模型或质量评测。
+范围为 OpenCMAmemory 0.21.0 的本地 Python SDK。下表比对公开文档、数据结构与本仓库测试，未在其他系统上跑模型或质量评测。
 
 | 参考实现 | 复用或适配 | 仍有的差距 |
 |---|---|---|
@@ -11,7 +11,7 @@
 
 ## 实际依赖
 
-运行时直接使用 Python sqlite3 事务、[asyncio.to_thread](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread) 和 [PyPA entry points](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/)。继续复用 PyStemmer 和可选 LangChain Core，不增加必装库。Mem0 用数据适配，Hindsight 用标识设计参考。没有引入这些系统的服务、模型或整套代码。
+运行时直接使用 Python sqlite3 事务、[asyncio.to_thread](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread) 和 [PyPA entry points](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/)。继续复用 PyStemmer 和可选 LangChain Core，不增加必装库。[原生适配与混合模式](engines.md) 支持调用官方 Mem0 与 LangGraph Store。Mem0 的实时排序会复核已导入记录，应用仍负责同步和删除。Hindsight 仅为标识设计参考。
 
 ## 迁移 Mem0 事实
 

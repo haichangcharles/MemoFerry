@@ -23,7 +23,12 @@ class Access:
             raise PermissionError("Scope denied")
         return {"user_id": self.user_id, "thread_id": thread}
 
-    def plan_scope(self):
+    def plan_scope(self, thread=None):
         if not self.write:
             raise PermissionError("Write access required")
-        return {"user_id": self.user_id, "allowed_threads": self.threads}
+        if thread is not None:
+            self.scope(thread, writing=True)
+        return {
+            "user_id": self.user_id,
+            "allowed_threads": self.threads if thread is None else (thread,),
+        }

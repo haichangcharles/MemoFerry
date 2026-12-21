@@ -9,7 +9,9 @@ from .access import Access
 from .client import Memory
 
 
-def create_server(memory: Memory, access: Access):
+def create_server(memory: Memory, access: Access, *, enable_planning=False):
+    if type(enable_planning) is not bool:
+        raise TypeError("enable_planning must be a boolean")
     server = FastMCP("OpenCMAmemory")
 
     @server.tool()
@@ -48,9 +50,25 @@ def create_server(memory: Memory, access: Access):
             return memory.preview_plan(plan, **access.plan_scope())
 
         @server.tool()
-        def apply_plan(plan: dict, token: str) -> dict[str, Any]:
-            """Commit a previously previewed Context Plan."""
-            return memory.apply_plan(plan, token=token, **access.plan_scope())
+        def apply_plan(
+            plan: dict, token: str, thread: str | None = None
+        ) -> dict[str, Any]:
+            """Commit a preview with its exact token and the same optional thread scope."""
+            return memory.apply_plan(plan, token=token, **access.plan_scope(thread))
+
+        if enable_planning:
+
+            @server.tool()
+            def plan_turn(text: str, thread: str | None = None) -> dict[str, Any]:
+                """Preview the host planner. Passing a thread limits the entire proposal to it."""
+                if len(text) > 64000:
+                    raise ValueError("Turn too large")
+                return memory.plan_turn(text, **access.plan_scope(thread))
+
+            @server.tool()
+            def reflect(thread: str) -> dict[str, Any]:
+                """Preview lifecycle changes from feedback. Use the same thread for apply_plan."""
+                return memory.reflect(**access.scope(thread, writing=True))
 
     return server
 

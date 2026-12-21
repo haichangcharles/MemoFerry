@@ -29,12 +29,15 @@ jobs:
           python -m venv .venv-old
           .venv-old/bin/python -m pip install packages/0.19.0/*.whl
           python examples/verify_upgrade.py .venv-old/bin/python
+          .venv-old/bin/python -m pip install packages/0.20.0/*.whl
+          python examples/verify_upgrade.py .venv-old/bin/python
       - if: matrix.python == '3.12'
         run: |
           python -m pip install '.[server,mcp,langgraph,langchain,openai,ollama,local,postgres,vectors,ranking]' ./examples/engine_plugin pgserver==0.1.4 playwright
           python -m pip check
           python -m unittest discover -s tests
           python examples/verify_engine.py
+          python examples/managed_turn.py
           python -m playwright install --with-deps chromium --only-shell
           python examples/verify_ui.py
   native:

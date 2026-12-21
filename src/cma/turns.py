@@ -205,13 +205,13 @@ class TurnRuntime:
                 db.execute("ROLLBACK TO cma_route")
                 db.execute("RELEASE cma_route")
         if spec.writer or spec.graph_manager:
-            if view.active is None:
-                if spec.thread_manager:
-                    raise ValueError("Thread manager must create the new thread")
-                ops.append(dict(action="CREATE_THREAD", thread=target))
+            if view.active is None and spec.thread_manager:
+                raise ValueError("Thread manager must create the new thread")
             if view.active is False:
                 raise ValueError("Explicit resume required")
         writes = _writes(spec, view, text)
+        if writes and view.active is None:
+            ops.append(dict(action="CREATE_THREAD", thread=target))
         ops.extend(writes)
         if spec.graph_manager:
             proposal = ContextPlan.parse(dict(operations=ops)) if ops else None

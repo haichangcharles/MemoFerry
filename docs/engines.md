@@ -34,7 +34,7 @@ with Memory(":memory:", engines=[hybrid]) as m:
 | extractor | WriteRequest | 至多 64 条文本组成的 tuple，空 tuple 表示跳过 |
 | writer | 每条事实的 WriteRequest | WriterSpec 提交 WriteOp 的 tuple，共享同一初始快照，重复键整批拒绝 |
 | graph_manager | 目标线程、当前边和拟议 ContextPlan | LINK、UNLINK、INVALIDATE_DEPENDENTS、DEACTIVATE 或 EXPIRE_AT 操作组成的 tuple |
-| retriever | RankRequest，当前授权候选 | 有序的 (id, score) 对组成的 tuple |
+| retriever | RankRequest，当前用户、线程及授权候选 | 有序的 (id, score) 对组成的 tuple |
 | reranker | RankRequest，上一步的记录和排名 | 只能删减或重排输入，分数必须有限 |
 | compiler | ReaderSpec 的 ReadRequest | ReadResult，校验来源与上下文预算 |
 | reflector | 单线程 TurnRequest，包含事件和反馈 | 与图管理相同的受限操作，需单独确认 |
@@ -52,7 +52,7 @@ if preview["token"] and approved(preview):
     m.apply_plan(preview["plan"], token=preview["token"], **scope)
 ```
 
-路由器可看到各授权线程的当前记录，休眠线程在明确恢复前隐藏内容。图管理与写入只读取选中线程。各操作有明确线程和版本边界，提交前重新验证。完整示例见 [端到端测试](../tests/test_turns.py)。
+路由器可看到各授权线程的当前记录，休眠线程在明确恢复前隐藏内容。图管理与写入只读取选中线程。各操作有明确线程和版本边界，提交前重新验证。可安装示例写入插件后运行 [八阶段演示](../examples/managed_turn.py)。命令为 `python -m pip install ./examples/writer_plugin` 和 `python examples/managed_turn.py`。该示例使用显式线程标签，展示如何把两个独立发行包与应用提供的组件组合。更多异常路径见 [端到端测试](../tests/test_turns.py)。
 
 `compare_engines` 对同一次读取的快照分别运行多个配置，无记忆写入或默认配置切换。内置检索可用全文索引，外部召回器使用已选版本、已过滤的最近 pool_size 条记录，默认 128，最大 2048。混合示例调用 rank-bm25 的 BM25Plus 和 RapidFuzz 的 WRatio。候选范围、预算与实际计算量需要在实验中另行报告。该接口只比较托管读取链路。完整系统评测需独立存储、逐轮重放、统计写入成本和生成成本。
 

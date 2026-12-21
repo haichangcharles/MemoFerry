@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Engine API 1 adds eight replaceable stages, pinned distribution loading, isolated per-handle selection, managed comparisons and an installable example. R33 remains the default. No new required packages or schema changes.
+- Add staged turn and feedback previews, scoped graph references, metadata in plan writes and optional agent tools in FastAPI and MCP. Paused threads require explicit resume before writer calls. Re-preview outstanding plans after upgrading or changing feedback.
+- Add native synchronous Mem0 and LangGraph Store adapters. The optional Mem0 retrieval component checks live results against authorized imports. The ranking extra provides BM25Plus and WRatio adapters.
+- Include offline checks for real Mem0 with local Qdrant, LangGraph Store, independent engine installation, plugin composition and switching back. External stores remain separate and require explicit retention management.
+
 ## 0.20.0
 
 - Add Writer API 1 and Context Plan 1 with explicit scope binding, dry runs, revision guards and atomic changes across threads.

@@ -2,7 +2,7 @@
 
 Local, versioned memory for a conversational agent. Give CMA a user and a thread. It stores the original messages, retrieves relevant records and returns an excerpt for your model. A changed decision can displace both the old value and a reply grounded in it. Ask for an earlier version to recover the old decision.
 
-## Install 0.20.0
+## Install 0.21.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -16,16 +16,18 @@ python examples/quickstart.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.20.0/context_map_agent-0.20.0-py3-none-any.whl) · [Source distribution](packages/0.20.0/context_map_agent-0.20.0.tar.gz) · [Hashes](packages/0.20.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.21.0/context_map_agent-0.21.0-py3-none-any.whl) · [Source distribution](packages/0.21.0/context_map_agent-0.21.0.tar.gz) · [Hashes](packages/0.21.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 
-## Framework 0.20
+## Framework 0.21
 
 Use the same trusted CMA implementation with the SDK, service or agent host. The SDK executes proposals and checks revisions. Thread inference, semantic conflict decisions and learning belong to the supplied algorithm. The stable default remains R33. No model or hosted service is enabled by default.
 
 | Goal | Entry point |
 |---|---|
+| Mix components or change engines | [Engine API 1](docs/engines.md) · [Eight-stage demo](examples/managed_turn.py) |
+| Use a native client | [Mem0 and LangGraph Store](docs/engines.md) · [Local Mem0 check](examples/verify_mem0.py) |
 | Add a separate writer or reader | [Writer API 1](docs/writer-api.md) · [Reader API 1](docs/reader-api.md) |
 | Preview and apply changes across authorized threads | [Context Plan 1](docs/context-plan.md) · [Runnable example](examples/context_plan.py) |
 | Inspect version relationships or provide feedback | [Local Context Map, REST and MCP](docs/service.md) |
@@ -41,6 +43,30 @@ python -m pip install ./examples/reader_plugin ./examples/writer_plugin
 python examples/verify_reader.py
 python examples/verify_writer.py
 ```
+
+## Switch engines on the same history
+
+Install optional packages in your checkout. This offline example compares two managed readers, then demonstrates scoped writes, thread transitions, graph invalidation and feedback using explicit directives.
+
+```bash
+python -m pip install '.[ranking]' ./examples/engine_plugin ./examples/writer_plugin
+python examples/verify_engine.py
+python examples/managed_turn.py
+```
+
+```python
+from cma import EngineSpec, Memory
+from cma.components import bm25_retriever, fuzzy_reranker, ordered_compiler
+
+hybrid = EngineSpec("hybrid", "1", retriever=bm25_retriever(),
+                    reranker=fuzzy_reranker(), compiler=ordered_compiler())
+with Memory(":memory:", engines=[hybrid]) as m:
+    m.add("poster color black", user_id="alice")
+    runs = m.compare_engines("poster", user_id="alice", engines=["cma", "hybrid"])
+    print(runs["hybrid"]["result"]["context"])
+```
+
+Only install trusted components. They run inside your process. A comparison shares a local read snapshot. External stores and network calls have independent consistency and cost. For a direct Mem0 or LangGraph Store run use `open_engine("mem0", client=client)` or `open_engine("langgraph", client=store)` with separately initialized clients. See [integration limits and configuration](docs/engines.md).
 
 ## Remember a decision
 
@@ -181,7 +207,8 @@ The retriever implements LangChain's sync and async interface and returns at mos
 ## Components and attribution
 
 - Python's sqlite3 calls [SQLite FTS5](https://sqlite.org/fts5.html) directly. [PyStemmer](https://github.com/snowballstem/pystemmer) supplies Snowball stemming. [LangChain Core](https://github.com/langchain-ai/langchain/tree/master/libs/core) supplies the optional BaseRetriever, Document and InMemoryVectorStore classes.
-- [Mem0](https://github.com/mem0ai/mem0) informed the add/search API. [LangGraph](https://github.com/langchain-ai/langgraph) informed the scope design. These are design references. No server or source tree from either project is bundled. This API has its own scope and revision semantics.
+- [Mem0](https://github.com/mem0ai/mem0) informed the add/search API. [LangGraph](https://github.com/langchain-ai/langgraph) informed the scope design. Optional adapters call those packages directly through caller-owned clients. No external server or source tree is bundled.
+- The ranking extra uses [rank-bm25](https://github.com/dorianbrown/rank_bm25) and [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) through their Python APIs.
 
 ## Existing low-level API
 

@@ -44,3 +44,15 @@ Configure the local MCP host to launch cma-mcp from the same environment. Set OP
 Open http://127.0.0.1:8765/ in the browser. Enter the assigned token in the page, never in the URL. The page keeps the token in memory, does not use third-party scripts or remote fonts, and loads only the threads authorized by the service. Signing out clears the page. A read-only grant can inspect states and run a query. With write access, create or resume an authorized thread, add keyed facts, revise a fact, or pause a node. Check the exact JSON proposal and confirm to apply. Decisions and feedback appear in the event panel.
 
 The graph shows revision identifiers and links. For privacy it does not display the entire text archive. The search panel shows the bounded reader excerpt. A candidate label is a rank, not a claim that all its text reached a model. To rerun the smoke test with a temporary database, install Playwright and Chromium and run python examples/verify_ui.py. Pass --browser for a local Chromium executable and --python for a separate server interpreter if needed.
+
+## Opt in to a trusted planner
+
+Construct the application in Python with a preconfigured `Memory` and host-owned grants. Use `create_app(memory, grants, enable_planning=True)` or `create_server(memory, access, enable_planning=True)`. The stock CLI leaves planning off. A write grant is required. Engine selection and plugin loading stay with the host.
+
+| REST POST | MCP | Scope and input |
+| --- | --- | --- |
+| /v1/agent/plan | plan_turn | text and optional thread. Omit thread to allow routing over all granted threads. |
+| /v1/agent/reflect/{thread} | reflect | One permitted thread. |
+| /v1/agent/apply | apply_plan | plan, token and the exact same optional thread. For reflection always include the thread. |
+
+Preview calls return an unapplied proposal. Skip empty proposals. Review effective operations, then apply with the original scope. A conflict requires a new preview. The existing /v1/plans endpoints retain their human actor, and their tokens cannot apply an agent preview. Restrict write grants to trusted principals. Neither a preview token nor plugin code is an access-control boundary.

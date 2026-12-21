@@ -105,7 +105,7 @@ function clearOutput(){
  for(const k of ['receipt','evidence','trace'])$(k).textContent=''
 }
 function lock(){
- epoch++;secret='';state=null;editing='';pending=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
+ epoch++;secret='';state=null;editing='';pending=false;$('workspace').inert=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
@@ -122,13 +122,20 @@ function showMarket(){
   const foot=el('div','','row')
   if(on)foot.append(el('small','已连接'))
   if(state.reconnect.includes(c.name))foot.append(el('small','需重连'))
-  if(c.disabled)foot.append(el('small',c.disabled))
+  if(c.disabled){
+    foot.append(el('small',c.disabled))
+    if(c.fetch)foot.append(button('获取官方源码',()=>{
+      if(!confirm('从 GitHub 下载固定版本的 WeAgentAI/MemCog 到本机？启用后将在独立进程运行其代码。'))return
+      run(async()=>{const data=await api('/studio/install',{name:c.name});return ()=>{show(data);form(data.cards.find(i=>i.name===c.name))}})
+    },'primary'))
+  }
   else if(c.name!=='cma'){
     if(on||state.reconnect.includes(c.name))foot.append(button('断开',()=>change('disconnect',{name:c.name}),'quiet'))
     foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
   }else foot.append(button('使用',()=>choose('cma/local')))
   a.append(head,el('p',c.summary),foot);$('grid').append(a)
  }
+ if(!$('grid').childElementCount)$('grid').append(el('p','没有匹配的引擎。试试 JSON API 或 OpenCMA 服务。'))
 }
 function scores(data){
  $('scores').textContent=data.ranking.map(r=>r.engine+' · 有帮助 '+r.helpful+'/'+r.rated).join('　')
@@ -175,7 +182,7 @@ function show(data){
 }
 async function run(fn){
  if(pending)return
- pending=true;$('hybrid').disabled=true;$('workspace').setAttribute('aria-busy','true')
+ pending=true;$('workspace').inert=true;$('hybrid').disabled=true;$('workspace').setAttribute('aria-busy','true')
  const v=epoch
  const owner=$('modal').open?$('err'):$('notice')
  owner.textContent='处理中…'
@@ -184,7 +191,7 @@ async function run(fn){
   const done=await fn()
   if(epoch===v){notice('');done()}
  }catch(e){if(epoch===v){if($('modal').open)$('err').textContent=e.message;else notice(e.message,true)}}
- finally{if(epoch===v){pending=false;$('hybrid').disabled=$('smart').checked;$('workspace').removeAttribute('aria-busy');$('connect').disabled=false;$('submit').disabled=false}}
+ finally{if(epoch===v){pending=false;$('workspace').inert=false;$('hybrid').disabled=$('smart').checked;$('workspace').removeAttribute('aria-busy');$('connect').disabled=false;$('submit').disabled=false}}
 }
 function change(action,body){
  return run(async()=>{
@@ -194,7 +201,6 @@ function change(action,body){
 }
 function choose(name){return change('select',{name})}
 function form(c){
- if(pending)return
  if(!c.fields.length)return change('connect',{name:c.name})
  editing=c.name;$('caption').textContent=c.title;$('details').textContent=c.summary;$('err').textContent=''
  $('fields').replaceChildren()
@@ -239,7 +245,7 @@ $('filter').oninput=showMarket
 $('search').onsubmit=e=>{
  e.preventDefault();if(pending)return;clearOutput()
  run(async()=>{
-  const hit=await api('/v1/search',{engine:$('smart').checked?'auto':state.default,query:$('query').value})
+  const hit=await api('/v1/search',{engine:$('smart').checked?'auto':state.default,query:$('query').value,...($('smart').checked?{expected_default:state.default}:{})})
   const stats=await api('/v1/usage').catch(()=>({})),r=hit.routing
   return ()=>{
    receiptId=r.id;$('rating').hidden=!state.auto_search

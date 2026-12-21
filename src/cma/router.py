@@ -392,7 +392,18 @@ class BoundRouter:
         """One explicit target. Managed writes are raw Memory.add calls."""
         return self._run("add", text, engine)
 
-    def search(self, query, *, engine=None, limit=5, fallback=(), where=None):
+    def search(
+        self,
+        query,
+        *,
+        engine=None,
+        limit=5,
+        fallback=(),
+        where=None,
+        expected_default=None,
+    ):
+        if expected_default is not None and expected_default != self._default:
+            raise PermissionError("Default engine changed")
         return self._run("search", query, engine, limit, fallback, where)
 
     def get_all(self, *, engine=None, limit=64, where=None):

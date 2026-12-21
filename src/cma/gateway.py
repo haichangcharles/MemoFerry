@@ -32,6 +32,7 @@ class Question(Selection):
 
 
 class Search(Question):
+    expected_default: str | None = Field(default=None, max_length=127)
     where: dict | None = None
     limit: int = Field(default=5, ge=1, le=128)
     fallback: list[str] = Field(default_factory=list, max_length=3)
@@ -93,7 +94,10 @@ def create_gateway(grants, *, marketplace=None, console="router.html"):
 
     def invoke(method, body):
         try:
-            return method(**body.model_dump())
+            request = body.model_dump()
+            if isinstance(body, Search) and body.expected_default is None:
+                request.pop("expected_default")
+            return method(**request)
         except WriteUnconfirmed as exc:
             return JSONResponse(
                 {

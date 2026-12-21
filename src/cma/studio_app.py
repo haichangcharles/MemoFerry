@@ -76,6 +76,8 @@ def create_studio(studio, admin_token, *, client_token=None):
     @app.post("/studio/{action}", dependencies=[Depends(admin)])
     def change(action: str, body: StudioRequest):
         try:
+            if action == "install":
+                return studio.fetch_official(body.name)
             if action == "export":
                 return {"archive": studio.download(body.name, body.values.get("query"))}
             if action == "batch":

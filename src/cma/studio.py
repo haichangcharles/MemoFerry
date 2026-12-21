@@ -12,7 +12,14 @@ from .backends import namespace
 from .catalog import Catalog, field
 from .http_form import JsonSearch, endpoint
 from .native import _scope, open_engine
-from .provider_api import HybridEngine, checked_page
+from .provider_api import (
+    BUILTINS,
+    HybridEngine,
+    checked_page,
+    discover_providers,
+    provider_name,
+)
+from .provision import install_memcog, memcog_path
 from .router import BoundRouter, Route
 from .selection import AutoPolicy
 
@@ -89,7 +96,7 @@ def _cards(packages, memcog):
     ]
     if not memcog:
         next(c for c in cards if c["name"] == "memcog")["disabled"] = (
-            "启动时通过 --memcog 指定已核验的官方源码目录。"
+            "首次使用需 Git 和 Python 3.12+（macOS 或 Linux）。"
         )
     return {c["name"]: c for c in cards}
 
@@ -112,8 +119,42 @@ class Studio(BoundRouter):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.packages = Catalog(registry)
         self.hosts = tuple(allowed_hosts)
+        fetched = memcog_path(self.root)
+        if memcog is None and fetched.is_dir() and not fetched.is_symlink():
+            memcog = fetched
         self.memcog = memcog
         self.cards = _cards(self.packages.items, memcog)
+        if not memcog:
+            import shutil
+            import sys
+
+            self.cards["memcog"]["fetch"] = bool(
+                os.name == "posix"
+                and sys.version_info >= (3, 12)
+                and shutil.which("git")
+            )
+        self._installed = {}
+        installed = discover_providers()
+        for entry in installed:
+            name = entry["name"]
+            if (
+                name in self.cards
+                or name in BUILTINS
+                or sum(e["name"] == name for e in installed) != 1
+            ):
+                continue
+            try:
+                provider_name(name)
+            except ValueError:
+                continue
+            self._installed[name] = {k: entry[k] for k in ("distribution", "version")}
+            self.cards[name] = dict(
+                name=name,
+                title=name,
+                summary=entry["distribution"] + " · 使用插件默认配置。",
+                kind="已安装 · " + entry["version"],
+                fields=[],
+            )
         scope = _scope(user_id, thread_id)
         self._file = self.root / (namespace(*scope) + ".json")
         self._stacks = {}
@@ -160,6 +201,8 @@ class Studio(BoundRouter):
             raise
 
     def _pin(self, name):
+        if name in self._installed:
+            return self._installed[name]
         return self.packages.items.get(name, {}).get("sha256")
 
     def _policy(self):
@@ -221,6 +264,8 @@ class Studio(BoundRouter):
     def _open(self, name, opts):
         if name == "cma":
             return open_engine("cma", storage=self.root / "cma.sqlite3")
+        if name in self._installed:
+            return open_engine(name, pin=self._installed[name])
         if name in self.packages.items:
             database = self.packages.items[name]["database"]
             if database:
@@ -331,6 +376,24 @@ class Studio(BoundRouter):
             self._warnings = [x for x in self._warnings if x != name]
             if previous:
                 previous.close()
+
+    def fetch_official(self, name):
+        import sys
+
+        with self._guard:
+            if (
+                name != "memcog"
+                or self.memcog
+                or self._closed
+                or sys.version_info < (3, 12)
+                or os.name != "posix"
+            ):
+                raise ValueError(
+                    "Only supported for local MemCog on Python 3.12+ and POSIX"
+                )
+            self.memcog = install_memcog(self.root)
+            self.cards["memcog"].pop("disabled", None)
+            return self.state()
 
     def configure(self, name, values, hybrid=False):
         with self._guard:
@@ -463,6 +526,10 @@ class Studio(BoundRouter):
     def catalog(self):
         with self._guard:
             return super().catalog()
+
+    def search(self, query, **kwargs):
+        with self._guard:
+            return super().search(query, **kwargs)
 
     def _run(self, *args, **kwargs):
         with self._guard:

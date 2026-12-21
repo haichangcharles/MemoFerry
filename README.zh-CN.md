@@ -1,0 +1,82 @@
+<img align="right" src="website/ferry.svg" alt="MemoFerry" width="32%">
+
+# MemoFerry
+
+**面向 AI Agent 的记忆路由框架。** 用一套 Python 接口接入多个记忆引擎，比较同一个问题在不同引擎下的召回结果，并决定 Agent 应该读取哪个版本的记忆。
+
+[English](README.md) · [工作台](docs/studio.md) · [Python SDK](docs/sdk.md) · [插件开发](docs/provider-guide.md) · [版本说明](docs/zh.md)
+
+MemoFerry 原名 OpenCMAmemory。仓库地址、发行包 `context-map-agent`、`cma` 导入路径与命令行保持兼容。使用外部引擎时，可以独立使用原生检索，也可以加上 CMA。
+
+## 快速开始
+
+在 macOS 或 Linux 上准备带 SQLite 的 Python 3.10+。本地示例无需模型、API 密钥或数据库服务。
+
+```bash
+git clone https://github.com/haichangcharles/OpenCMAmemory.git
+cd OpenCMAmemory
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python examples/quickstart.py
+```
+
+## 读取指定版本
+
+海报最初定为红色，后来改成黑色。在同一线程下用同一个键写入两次，当前任务可以只看到黑色，回顾最初方案时仍能查到红色。
+
+```python
+from memoferry import Memory
+
+scope = dict(user_id="alice", thread_id="poster", key="color")
+with Memory(":memory:") as m:
+    m.add("Use red for the poster.", **scope)
+    m.add("Use black for the poster.", **scope)
+
+    current = m.search("Poster color?", version="current", **scope)["context"]
+    original = m.search("Poster color?", version="original", **scope)["context"]
+    assert "black" in current and "red" not in current
+    assert "red" in original and "black" not in original
+```
+
+把 `":memory:"` 换成 `"project.sqlite3"` 即可跨会话保存。不同草稿可以分别设置 `thread_id`。
+
+## 试用第二个引擎
+
+在同一环境中运行 `python -m pip install ./examples/otter` 安装 [Otter 示例插件](examples/otter)。用同一条记忆分别查看原生检索结果和 CMA 整理的上下文。
+
+```python
+from memoferry import Client
+
+with Client(engine="otter", user_id="alice") as m:
+    m.add("The Atlas poster is black.")
+    print(m.search("Atlas")["results"])
+    print(m.search("Atlas", engine="otter/cma")["context"])
+```
+
+切换路由会保留原有数据。`/cma` 只处理引擎返回的一页结果。如果需要一份独立副本，请先[预览迁移范围与恢复方式](docs/verification-0.29.md)。源引擎没有开放的历史和元数据无法从接口恢复。
+
+## 打开工作台
+
+在仓库根目录运行 `python3 start_studio.py`。也可以[下载压缩包](https://github.com/haichangcharles/OpenCMAmemory/archive/refs/heads/main.zip)，在 macOS 上解压后打开 **Start.command**。首次启动会单独创建环境并安装依赖。
+
+选择 **Otter**，写入一条记忆并搜索。打开 **CMA 混合** 后重复搜索。进入 **引擎对比** 比较结果，或在 **历史迁移与恢复点** 检查切换后能保留哪些内容。
+
+| 任务 | 文档 |
+| --- | --- |
+| 在本机运行 Mem0 或接入 LangGraph | [Mem0 安装](docs/verification-0.28.md) · [客户端适配](docs/engines.md) |
+| 接入 Hindsight、EverMemOS、MemCog | [环境要求](docs/providers-native.md) · [本机部署](docs/verification-0.29.md) |
+| 开发独立插件或映射 JSON 接口 | [插件指南](docs/provider-guide.md) · [工作台](docs/studio.md) |
+| 将选定记忆交给其他 Agent | [权限隔离](docs/bridges.md) · [自动接续](docs/verification-0.29.md) |
+| 更换检索或写入算法 | [Reader API](docs/reader-api.md) · [Writer API](docs/writer-api.md) |
+| 部署 HTTP 网关、MCP 或容器 | [路由](docs/router.md) · [服务](docs/service.md) · [部署](docs/deployment.md) |
+
+托管 Hindsight 或 EverMemOS 需要 Python 3.12、Git 和已运行的本地模型。只安装可信插件，妥善保存令牌、归档与服务日志。[升级前请备份](docs/upgrade.md)。
+
+## 开发与验证
+
+安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/OpenCMAmemory/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
+
+**0.29.2** · [安装包与校验值](packages/0.29.2/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+
+项目许可证待确定。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

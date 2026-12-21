@@ -63,7 +63,7 @@ def create_gateway(grants, *, marketplace=None, console="router.html"):
         raise ValueError("Unknown console")
     bound = tuple(grants.items())
     bearer = HTTPBearer(auto_error=False)
-    app = FastAPI(title="OpenCMAmemory", version="1", docs_url=None, redoc_url=None)
+    app = FastAPI(title="MemoFerry", version="1", docs_url=None, redoc_url=None)
 
     def grant(
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.2
+
+- Introduce MemoFerry as the framework name. CMA remains the built-in engine and an optional stage for external retrieval.
+- Add `from memoferry import Client, Memory`. Existing `cma` imports, entry points, configuration, and stored data remain compatible. No database migration is required for the name change.
+- Publish bilingual quickstarts, the static project site source, a Python reference and a Studio walkthrough. See the [release checklist](docs/release.md).
+
 ## 0.29.1
 
 - Stop managed services during ASGI shutdown, before Uvicorn can re-raise SIGTERM. Finish independent cleanups even after a provider fails to stop.

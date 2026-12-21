@@ -239,14 +239,14 @@ def choose_folder():
         [
             "/usr/bin/osascript",
             "-e",
-            'POSIX path of (choose folder with prompt "OpenCMAmemory · 选择待检查的项目")',
+            'POSIX path of (choose folder with prompt "MemoFerry · 选择待检查的项目")',
         ]
         if sys.platform == "darwin"
         else [
             sys.executable,
             "-I",
             "-c",
-            "import tkinter as tk; from tkinter.filedialog import askdirectory; root=tk.Tk(); root.withdraw(); print(askdirectory(title='OpenCMAmemory',mustexist=True)); root.destroy()",
+            "import tkinter as tk; from tkinter.filedialog import askdirectory; root=tk.Tk(); root.withdraw(); print(askdirectory(title='MemoFerry',mustexist=True)); root.destroy()",
         ]
     )
     try:

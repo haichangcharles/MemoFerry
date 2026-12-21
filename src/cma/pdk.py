@@ -24,7 +24,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "opencma-{name}"
 version = "0.1.0"
-description = "{name} memory provider for OpenCMAmemory"
+description = "{name} memory provider for MemoFerry"
 requires-python = ">=3.10"
 dependencies = ["context-map-agent>=0.23.0.dev1,<1"]
 

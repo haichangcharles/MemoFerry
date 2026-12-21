@@ -1,6 +1,8 @@
-# OpenCMAmemory
+# MemoFerry 版本与使用说明
 
-OpenCMAmemory 是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
+[快速开始](../README.zh-CN.md) · [工作台](studio.md) · [SDK](sdk.md)
+
+MemoFerry（原 OpenCMAmemory）是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
 
 ## 0.29.0 本机引擎、自动接续与历史库
 

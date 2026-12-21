@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>OpenCMAmemory · 引擎工作台</title>
+<title>MemoFerry · 引擎工作台</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#1b2e30;--sub:#5f7074;--edge:#dce4e3;--green:#006555;--light:#e3f3ec}
@@ -13,7 +13,7 @@ header{background:white;border-bottom:1px solid var(--edge)}
 .bar,main{max-width:1170px;margin:auto;padding:0 32px}
 .bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .bar{min-height:72px;padding-block:15px}.brand{font-size:19px;font-weight:720;letter-spacing:-.6px;display:flex;align-items:center;gap:11px}
-.logo{display:inline-grid;place-items:center;background:var(--green);color:white;width:31px;height:31px;border-radius:9px;font-size:20px}
+
 h1,h2,h3,p{margin:0}h1{font-size:26px}h2{font-size:19px}h3{font-size:16px}p,small,label{color:var(--sub)}small{font-size:13px}
 button,input,textarea,select{font:inherit;color:inherit;border-radius:9px;border:1px solid var(--edge);padding:10px 14px;background:white}
 button{cursor:pointer;min-height:42px;font-weight:550}button:hover{border-color:var(--green);color:var(--green)}button:disabled{cursor:default;opacity:.5}
@@ -76,7 +76,12 @@ dialog::backdrop{background:#112b3170}
 #pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}#pairs article,#versions{overflow-wrap:anywhere}#pairs p,#diffRows p{white-space:pre-wrap}#versions hr{border:0;border-top:1px solid var(--edge);margin:16px 0}
 #subscriptions{overflow-wrap:anywhere}#linkCommand{white-space:pre-wrap;word-break:break-all}#linkList article{margin:10px 0}
 </style>
-<header><div class="bar"><div class="brand"><span class="logo">◎</span>OpenCMAmemory</div>
+<header><div class="bar"><div class="brand"><svg width="35" height="32" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 40" fill="#123b5c">
+<path d="M14 3h10v5H14zM8 10h24l3 9H6zm3 3-1 4h5v-4zm7 0v4h5v-4zm8 0v4h5l-1-4z" fill-rule="evenodd"/>
+<path d="M2 22h26l3-2h12l-6 10q-3 2-7 0t-8 0-8 0-8 0z"/>
+<path d="M3 36q4-3 9-1t9 0 9 0 10 0" stroke="#123b5c" stroke-width="3" fill="none"/>
+<path d="M28 1l11 3-11 3z" fill="#cf4828"/>
+</svg>MemoFerry</div>
 <div id="scope"><span id="identity">本地工作台</span><button class="quiet" id="logout" hidden>锁定</button></div></div></header>
 <main>
 <form id="login" autocomplete="off"><h1>连接本地工作台</h1><p>输入启动时设置的工作台令牌。令牌只在当前页面内存中使用。</p><input id="credential" aria-label="令牌" type="password" required><button class="primary">连接</button></form>

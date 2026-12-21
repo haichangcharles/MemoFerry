@@ -16,7 +16,11 @@ def main():
     target = root / ".venv-studio"
     python = target / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     digest = hashlib.sha256(sys.version.encode())
-    for path in [root / "pyproject.toml", *sorted((root / "src" / "cma").glob("*"))]:
+    for path in [
+        root / "pyproject.toml",
+        *sorted((root / "src" / "cma").glob("*")),
+        root / "src" / "memoferry" / "__init__.py",
+    ]:
         if path.is_file():
             digest.update(path.name.encode())
             digest.update(path.read_bytes())
@@ -31,7 +35,7 @@ def main():
         or not marker.exists()
         or marker.read_text() != digest.hexdigest()
     ):
-        print("Preparing OpenCMAmemory Studio…", flush=True)
+        print("Preparing MemoFerry Studio…", flush=True)
         uv = shutil.which("uv")
         if not python.exists():
             venv.create(target, with_pip=not uv)

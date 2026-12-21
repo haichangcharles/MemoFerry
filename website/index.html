@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MemoFerry is a local Python router and workbench for agent memory. Connect different engines, compare retrieval and keep versioned records.">
+<meta name="theme-color" content="#fdfdfb">
+<title>MemoFerry · Memory routing for AI agents</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><nav class="wrap" aria-label="Main">
+<a class="brand" href="#top"><img src="mark.svg" alt="" width="39" height="36">MemoFerry</a>
+<div class="pages"><a href="#start" data-cn="快速开始">Quickstart</a><a href="#history" data-cn="历史版本">History</a><a href="#engines" data-cn="引擎">Engines</a><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/sdk.md" data-cn="文档">Docs</a></div>
+<button type="button" id="language" lang="zh-CN">中文</button>
+<a class="git" href="https://github.com/haichangcharles/OpenCMAmemory"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5A11.7 11.7 0 0 0 8.3 23.3c.6.1.8-.25.8-.57v-2.2c-3.25.7-3.93-1.36-3.93-1.36-.54-1.36-1.3-1.73-1.3-1.73-1.07-.72.08-.71.08-.71 1.18.08 1.8 1.2 1.8 1.2 1.05 1.8 2.75 1.28 3.42.98.11-.76.41-1.28.74-1.57-2.6-.29-5.33-1.3-5.33-5.78 0-1.28.46-2.33 1.2-3.15-.12-.3-.52-1.48.12-3.1 0 0 .99-.32 3.22 1.2a11.25 11.25 0 0 1 5.85 0c2.24-1.52 3.22-1.2 3.22-1.2.65 1.62.25 2.8.13 3.1.75.82 1.2 1.87 1.2 3.15 0 4.5-2.74 5.48-5.35 5.77.42.37.8 1.08.8 2.18v3.23c0 .32.21.69.82.57A11.7 11.7 0 0 0 12 .5Z"/></svg>GitHub</a>
+</nav></header>
+<main class="wrap" id="top">
+<section class="hero">
+<div>
+<a class="version" href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/CHANGELOG.md"><span>v0.29.2</span><span data-cn="更新记录">Release notes</span></a>
+<h1 lang="en">Memory routing<br>for AI agents<span>.</span></h1>
+<p data-cn="用一套 Python API 接入多种记忆引擎。在本机比较召回结果，切换引擎时保留可恢复的历史版本。">Connect memory engines through one Python API. Compare what they recall and keep a local history you can restore when you switch.</p>
+<div class="actions"><a class="primary" href="#start" data-cn="开始使用">Get started</a><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/studio.md" data-cn="Studio 使用指南">Studio guide</a></div>
+</div>
+<img class="ship" src="ferry.svg" width="640" height="425" alt="A ferry entering a harbour, with a lighthouse on the far shore.">
+</section>
+<section id="start" class="split">
+<div>
+<h2 data-cn="快速开始">Quickstart</h2>
+<p id="setup"></p>
+<a class="line" id="guide" href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/sdk.md"></a>
+</div>
+<div class="snippet">
+<div class="switch"><button type="button" id="sdk" aria-pressed="true">Python SDK</button><button type="button" id="studio" aria-pressed="false">Studio</button><button type="button" id="copy"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.5"><rect x="7" y="7" width="10" height="11" rx="1.5"/><path d="M4 14H2V2h10v2"/></svg><span aria-live="polite">Copy</span></button></div>
+<pre tabindex="0"><code id="commands"></code></pre></div>
+</section>
+<section id="history" class="split">
+<div><h2 data-cn="一条记忆，两个版本">One fact, two revisions</h2><p data-cn="海报的配色从红色改成了黑色。把新版写到同一个键，查询时就能指定要读哪个版本。">The poster changed from red to black. Write both decisions under the same key, then choose which revision your agent reads.</p>
+<div class="pair"><button aria-pressed="true" id="current" data-cn="当前版本">Current</button><button aria-pressed="false" id="original" data-cn="最初版本">Original</button></div>
+</div>
+<div class="example">
+<pre tabindex="0"><code><b>from</b> memoferry <b>import</b> Memory
+
+scope = dict(user_id=<i>"alice"</i>, thread_id=<i>"poster"</i>, key=<i>"color"</i>)
+<b>with</b> Memory(<i>":memory:"</i>) <b>as</b> m:
+    m.add(<i>"Use red for the poster."</i>, **scope)
+    m.add(<i>"Use black for the poster."</i>, **scope)
+    result = m.search(<i>"Poster color?"</i>, version=<i id="revision">"current"</i>, **scope)
+    print(result[<i>"context"</i>])</code></pre>
+<div class="output" aria-live="polite"><small data-cn="示例输出 · 省略日期和角色">Example output · date and role omitted</small><strong id="answer">Use black for the poster.</strong></div></div>
+</section>
+<section id="engines">
+<h2 data-cn="选择引擎">Choosing an engine</h2>
+<p data-cn="原生模式直接返回引擎检索结果。可选的 CMA 混合模式会先筛选和组织这些结果。切换路由不会自动复制数据。">Native mode returns the engine’s own results. Optional CMA mode selects and formats those results for the model. Changing routes leaves the source data in place.</p>
+<table><thead><tr><th data-cn="引擎">Engine</th><th data-cn="准备工作">Setup</th><th data-cn="用途">Use</th></tr></thead>
+<tbody>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/sdk.md">CMA</a></th><td data-cn="内置，使用 SQLite">Built in, SQLite</td><td data-cn="保存版本、追踪依赖和恢复历史。">Track revisions and dependencies. Restore archived state.</td></tr>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/tree/main/examples/otter">Otter</a></th><td data-cn="Studio 内置示例插件">Bundled Studio plugin</td><td data-cn="离线体验原生和混合检索。">Compare native and hybrid search offline.</td></tr>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/verification-0.28.md">Mem0 OSS</a></th><td data-cn="本机 SDK 与 Qdrant">Local SDK and Qdrant</td><td data-cn="直接保存原文，使用本地词法特征。">Store raw text with local lexical embeddings.</td></tr>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/verification-0.29.md">Hindsight</a></th><td data-cn="已有服务，或在本机部署">Existing or local server</td><td data-cn="按 bank 隔离，在原库中保留和召回记忆。">Retain and recall documents in scoped banks.</td></tr>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/verification-0.29.md">EverMemOS</a></th><td data-cn="已有服务，或在本机部署">Existing or local server</td><td data-cn="导入会话，按关键词检索事件。">Ingest sessions and search episodes by keyword.</td></tr>
+<tr><th><a href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/providers-native.md">MemCog</a></th><td data-cn="本机文件库">Local files</td><td data-cn="读取本地记忆，用本机模型写入。">Read files and write with a local model.</td></tr>
+</tbody></table>
+<p class="note" data-cn="本机部署 Hindsight 和 EverMemOS 需要 Python 3.12、Git 和已启动的兼容模型。归档能恢复的内容取决于来源开放的数据。">Managed Hindsight and EverMemOS require Python 3.12, Git and a running local model. Archives can preserve only what each source exposes.</p>
+<div class="links"><a class="line" href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/provider-guide.md" data-cn="开发独立插件">Build a provider</a><a class="line" href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/verification-0.29.md" data-cn="迁移与回退">Migration and rollback</a><a class="line" href="https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/router.md" data-cn="路由 API">Router API</a></div>
+</section>
+</main>
+<footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" alt="" width="34" height="31">MemoFerry</a><span data-cn="原名 OpenCMAmemory · 兼容原有 Python 接口">Formerly OpenCMAmemory · Existing imports still work</span><a href="https://github.com/haichangcharles/OpenCMAmemory/issues" data-cn="报告问题">Report an issue</a></div></footer>
+</body></html>

@@ -1,5 +1,6 @@
 include Start.command start_studio.py
-include README.md CHANGELOG.md
+include README.md README.zh-CN.md CHANGELOG.md
+recursive-include website *.svg *.html *.js *.css *.md
 recursive-include examples *.py *.toml *.json *.mjs
 prune examples/reader_plugin/build
 recursive-include tests *.py

@@ -1,4 +1,4 @@
-# OpenCMAmemory Studio 0.29
+# MemoFerry Studio 0.29
 
 [本机部署、自动接续和恢复点](verification-0.29.md) · [项目授权和本地 Mem0](verification-0.28.md) · [早期图解和验证记录](verification-0.27.md) · Memory Doctor、可回退迁移与跨 Agent 交接。
 

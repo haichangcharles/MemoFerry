@@ -370,7 +370,7 @@ def launch(args):
         sock.bind(("127.0.0.1", args.port))
         port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}/"
-        print("OpenCMAmemory Studio", url, flush=True)
+        print("MemoFerry Studio", url, flush=True)
         server = uvicorn.Server(
             uvicorn.Config(app, access_log=False, log_level="warning")
         )

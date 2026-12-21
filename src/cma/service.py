@@ -91,7 +91,7 @@ def create_app(memory, grants, *, close=False, enable_planning=False):
                 memory.close()
 
     app = FastAPI(
-        title="OpenCMAmemory",
+        title="MemoFerry",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,

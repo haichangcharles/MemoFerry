@@ -14,6 +14,32 @@ Run date 2026-12-21. These tests establish that calls reach the selected provide
 
 Each provider returns a different unit, respectively facts, episodes and pages. Scores and counts across rows cannot be compared. The authorization check rejected a seventh request to write through a read-only grant. All six authorized calls were recorded once. The six searches did not report model token totals. No remote paid model was used.
 
+## Ten routes in one process
+
+The [checkout-only extended test](../examples/verify_router.py) runs against the published 0.22.0 wheel. It adds an independent versioned CMA store, Mem0 through local Qdrant, Mem0 with the managed retriever, and LangGraph InMemoryStore. A single Python 3.12 environment held the adapters, including hindsight-client 1.3.3, mem0ai 2.2.1, qdrant-client 1.20.1 and langgraph 1.3.5. The separately provisioned upstream services still run outside that environment.
+
+One scoped client sent ten sequential searches followed by twenty searches using four concurrent workers. All thirty calls returned the selected route and the expected evidence. The CMA store also verified that a superseded red decision was absent from the current context. An unauthorized write returned 403. The following counters come from one run of the actual HTTP test. Repeating one query checks integration and concurrency, with no statistical interpretation as QA accuracy.
+
+| Route | Searches | Failures |
+| --- | ---: | ---: |
+| hindsight/native | 3 | 0 |
+| hindsight/cma | 3 | 0 |
+| everos/native | 3 | 0 |
+| everos/cma | 3 | 0 |
+| memcog/native | 3 | 0 |
+| memcog/cma | 3 | 0 |
+| cma/local | 3 | 0 |
+| langgraph/native | 3 | 0 |
+| mem0/native | 3 | 0 |
+| mem0/cma | 3 | 0 |
+
+To reproduce from a current checkout, seed the three external stores as described in [provider setup](providers-native.md). Use a disposable process because the Mem0 fixture sets temporary environment variables and uses local embeddings. The extended flag was added to the repository after the SDK package build.
+
+```bash
+python -m pip install '.[server,router,hindsight,everos,memcog,mem0,langgraph,local]' qdrant-client==1.20.1
+python examples/verify_router.py --ecosystem --hindsight http://127.0.0.1:8888 --everos http://127.0.0.1:8000 --checkout ../MemCog --storage ./stores
+```
+
 ## Fresh writes in independent scopes
 
 The successful fresh-store [provider checks](../examples/verify_backends.py) used the same decision and new user identifiers. Each check called the provider's actual write path, polled native search without writing again, checked a different user and a different thread, imported the returned page twice, compiled with R33, then deactivated the imported records. The native records were still accessible in the original scope after this local deactivation.

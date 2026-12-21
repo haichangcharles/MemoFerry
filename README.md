@@ -39,7 +39,7 @@ with Memory(":memory:") as local:
     print(result["context"], result["routing"])
 ```
 
-These two routes share a local history. To use other providers, register their clients with `open_engine`. [Six-route example](examples/verify_router.py) · [Run an HTTP client and server](examples/gateway_demo.py). Install `.[server,router]` for the gateway demo. The registry and the gateway are self-hosted. Switching providers leaves their data in place. A managed route needs an explicit import or an agreed data source.
+These two routes share a local history. To use other providers, register their clients with `open_engine`. [Multi-provider gateway example](examples/verify_router.py) · [Ten-route concurrency check](docs/verification-0.22.md#ten-routes-in-one-process) · [Run an HTTP client and server](examples/gateway_demo.py). Install `.[server,router]` for the gateway demo. The registry and the gateway are self-hosted. Switching providers leaves their data in place. A managed route needs an explicit import or an agreed data source.
 
 ## Framework 0.22
 

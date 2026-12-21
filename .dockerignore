@@ -1,0 +1,10 @@
+**
+!README.md
+!CHANGELOG.md
+!MANIFEST.in
+!pyproject.toml
+!src/
+!src/cma/
+!src/cma/*.py
+!src/cma/map.html
+!src/cma/ranker.json

@@ -1,0 +1,24 @@
+services:
+  memory:
+    build:
+      context: .
+      args:
+        APP_UID: ${OPENCMA_UID:-10001}
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - memory:/data
+    secrets:
+      - grants
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  memory: {}
+secrets:
+  grants:
+    file: ${OPENCMA_ACCESS_FILE:?Set OPENCMA_ACCESS_FILE to the private grants file}

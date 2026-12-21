@@ -1,0 +1,55 @@
+name: OpenCMAmemory compatibility
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -m unittest discover -s tests
+          python -m pip install ./examples/reader_plugin ./examples/writer_plugin
+          python examples/verify_reader.py
+          python examples/verify_writer.py
+          python examples/context_plan.py
+          python -m venv .venv-old
+          .venv-old/bin/python -m pip install packages/0.19.0/*.whl
+          python examples/verify_upgrade.py .venv-old/bin/python
+      - if: matrix.python == '3.12'
+        run: |
+          python -m pip install '.[server,mcp,langgraph,langchain,openai,ollama,local,postgres,vectors]' pgserver==0.1.4 playwright
+          python -m pip check
+          python -m unittest discover -s tests
+          python -m playwright install --with-deps chromium --only-shell
+          python examples/verify_ui.py
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          umask 077
+          export OPENCMA_ACCESS_FILE="$(mktemp)"
+          export OPENCMA_UID="$(id -u)"
+          python -c 'import secrets,json;print(json.dumps({secrets.token_urlsafe(32): dict(user_id="qa",threads=["poster"])}))' > "$OPENCMA_ACCESS_FILE"
+          docker compose config --quiet
+          docker compose up --build -d --wait
+          curl --fail http://127.0.0.1:8765/health
+          curl --fail http://127.0.0.1:8765/ | grep -q 'Context Map'
+          docker compose down

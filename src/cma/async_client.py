@@ -11,6 +11,12 @@ _CLEAR = frozenset(
     {
         "add",
         "write",
+        "reflect",
+        "plan_turn",
+        "compare_engines",
+        "describe_engine",
+        "set_engine",
+        "register_engine",
         "purge_expired",
         "feedback",
         "events",
@@ -203,3 +209,27 @@ class AsyncMemory:
     @wraps(Memory.purge_expired)
     async def purge_expired(self, *args, **kwargs):
         return await self._call("purge_expired", *args, **kwargs)
+
+    @wraps(Memory.register_engine)
+    async def register_engine(self, *args, **kwargs):
+        return await self._call("register_engine", *args, **kwargs)
+
+    @wraps(Memory.set_engine)
+    async def set_engine(self, *args, **kwargs):
+        return await self._call("set_engine", *args, **kwargs)
+
+    @wraps(Memory.describe_engine)
+    async def describe_engine(self, *args, **kwargs):
+        return await self._call("describe_engine", *args, **kwargs)
+
+    @wraps(Memory.compare_engines)
+    async def compare_engines(self, *args, **kwargs):
+        return await self._call("compare_engines", *args, **kwargs)
+
+    @wraps(Memory.plan_turn)
+    async def plan_turn(self, *args, **kwargs):
+        return await self._call("plan_turn", *args, **kwargs)
+
+    @wraps(Memory.reflect)
+    async def reflect(self, *args, **kwargs):
+        return await self._call("reflect", *args, **kwargs)

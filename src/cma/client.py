@@ -13,11 +13,13 @@ from uuid import uuid4
 
 from . import lifecycle as life
 from ._store import Store, public
+from .engines import EngineRuntime, select_stage
 from .memory import project_memory
 from .pipeline import Turn
-from .plans import PlanRuntime
+from .plans import PlanRuntime, _thread
 from .readers import ReaderSpec, _decisions, _read_records, _run_spec, _validate_view
-from .writers import WriteRequest, WriterSpec, validate_plan
+from .turns import TurnRuntime, propose_facts
+from .writers import WriterSpec
 
 _BUILTINS = ("r26", "r29", "r30", "r31", "r32", "r33")
 _COLOR = r"(?:红|黑|白|蓝|绿|黄|紫|橙|粉|灰|棕)色"
@@ -125,7 +127,7 @@ def _bytes(text):
     return len(text.encode("utf-8"))
 
 
-class Memory(PlanRuntime):
+class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
     """A local SQLite store. Each operation is confined to one user and thread."""
 
     def __init__(
@@ -138,6 +140,16 @@ class Memory(PlanRuntime):
         policies=None,
         readers=(),
         writers=(),
+        engine="cma",
+        engines=(),
+        retriever=None,
+        reranker=None,
+        compiler=None,
+        extractor=None,
+        writer=None,
+        thread_manager=None,
+        graph_manager=None,
+        reflector=None,
         auto_update=True,
         embeddings=None,
         semantic_window=64,
@@ -155,6 +167,18 @@ class Memory(PlanRuntime):
             self.register_reader(spec)
         self._trace = ContextVar("cma_trace", default=None)
         self.set_policy(policy)
+        self._init_engines(
+            engine,
+            engines,
+            retriever=retriever,
+            reranker=reranker,
+            compiler=compiler,
+            extractor=extractor,
+            writer=writer,
+            thread_manager=thread_manager,
+            graph_manager=graph_manager,
+            reflector=reflector,
+        )
         self._budget = self._check_budget(budget)
         self._count = _bytes if count_tokens is None else count_tokens
         if not callable(self._count):
@@ -230,12 +254,25 @@ class Memory(PlanRuntime):
         self._writers[name] = spec
 
     def write(
-        self, text, *, writer, user_id, thread_id="default", limit=64, dry_run=False
+        self,
+        text,
+        *,
+        writer=None,
+        engine=None,
+        user_id,
+        thread_id="default",
+        limit=64,
+        dry_run=False,
     ):
         """Plan outside the transaction. Reject stale reads before committing a whole plan."""
         self._trace.set(None)
         scope = _scope(user_id, thread_id)
-        spec = self._writers.get(_valid(writer, "writer").casefold())
+        selected = self._get_engine(engine)
+        spec = (
+            selected.writer
+            if writer is None
+            else self._writers.get(_valid(writer, "writer").casefold())
+        )
         if (
             not spec
             or type(dry_run) is not bool
@@ -245,6 +282,8 @@ class Memory(PlanRuntime):
             raise ValueError("Invalid writer, limit or dry_run")
 
         def snapshot(db):
+            if _thread(db, scope)[0] is False:
+                raise ValueError("Resume thread before writing")
             rows = self._store.candidates(
                 db, *scope, None, "current", None, None, limit
             )
@@ -252,8 +291,7 @@ class Memory(PlanRuntime):
 
         with self._store.transaction() as db:
             records = snapshot(db)
-        plan = deepcopy(spec.propose(WriteRequest(_valid(text, "text"), records)))
-        validate_plan(plan, records)
+        plan = propose_facts(selected, spec, _valid(text, "text"), records)
         events = []
         with self._store.transaction(True) as db:
             if snapshot(db) != records:
@@ -641,6 +679,7 @@ class Memory(PlanRuntime):
         *,
         policy=None,
         fallback_policy=None,
+        engine=None,
         user_id=None,
         thread_id=None,
         filters=None,
@@ -655,15 +694,19 @@ class Memory(PlanRuntime):
         """Project one scoped snapshot. Reader overrides apply only to this call."""
         self._trace.set(None)
         started = time.perf_counter()
-        selected = self._policy if policy is None else self._resolve(policy)
+        spec = self._get_engine(engine)
+        selected, override = self._compiler(spec, policy)
         if fallback_policy is not None:
             fallback_policy = self._resolve(fallback_policy)
-            if selected not in self._plugins or fallback_policy not in _BUILTINS:
+            if (
+                override is None and selected not in self._plugins
+            ) or fallback_policy not in _BUILTINS:
                 raise ValueError(
                     "Fallback requires a custom reader and a built-in backup"
                 )
-        snapshot = self._prepare(
+        pools = self._pools(
             query,
+            [spec],
             user_id=user_id,
             thread_id=thread_id,
             filters=filters,
@@ -675,10 +718,11 @@ class Memory(PlanRuntime):
             as_of=as_of,
             budget=budget,
         )
+        snapshot = select_stage(spec, pools, limit)
         try:
-            result, trace = self._project(selected, snapshot)
+            result, trace = self._project(selected, snapshot, override)
         except Exception as exc:
-            if fallback_policy is None or selected not in self._plugins:
+            if fallback_policy is None:
                 raise
             # Do not include the plugin exception message, which can contain text.
             result, trace = self._project(fallback_policy, snapshot)
@@ -700,6 +744,9 @@ class Memory(PlanRuntime):
                     "revisions",
                     "fallback_from",
                     "reader_revision",
+                    "engine",
+                    "engine_revision",
+                    "stages",
                     "decisions",
                 )
                 if k in trace
@@ -720,7 +767,10 @@ class Memory(PlanRuntime):
         other = self._resolve(candidate)
         if base == other:
             raise ValueError("Choose two different policies")
-        snapshot = self._prepare(query, **options)
+        engine = self._get_engine(options.pop("engine", None))
+        snapshot = select_stage(
+            engine, self._pools(query, [engine], **options), options.get("limit", 5)
+        )
         left, a = self._project(base, snapshot)
         right, b = self._project(other, snapshot)
         return dict(
@@ -736,6 +786,8 @@ class Memory(PlanRuntime):
         self,
         query,
         *,
+        _pool_size,
+        _stock,
         user_id=None,
         thread_id=None,
         filters=None,
@@ -764,18 +816,32 @@ class Memory(PlanRuntime):
             raise ValueError("retrieval must be ranked or recent")
         recent_only = retrieval == "recent"
         with self._store.transaction() as db:
-            rows = self._store.candidates(
-                db,
-                *scope,
-                None if recent_only else query,
-                mode,
-                as_of,
-                key,
-                limit,
-                where,
+            rows = (
+                self._store.candidates(
+                    db,
+                    *scope,
+                    None if recent_only else query,
+                    mode,
+                    as_of,
+                    key,
+                    limit,
+                    where,
+                )
+                if _stock
+                else []
+            )
+            pool_rows = (
+                self._store.candidates(
+                    db, *scope, None, mode, as_of, key, _pool_size, where
+                )
+                if _pool_size
+                else []
             )
             use_vectors = (
-                self._embeddings is not None and key is None and not recent_only
+                _stock
+                and self._embeddings is not None
+                and key is None
+                and not recent_only
             )
             recent = (
                 self._store.candidates(
@@ -789,7 +855,7 @@ class Memory(PlanRuntime):
                 backend = "key" if key is not None else "recent"
             # Fetch identity metadata under the same read snapshot. Embeddings
             # and policy callbacks execute outside the transaction.
-            ids = list(dict.fromkeys(r["mid"] for r in [*rows, *recent]))
+            ids = list(dict.fromkeys(r["mid"] for r in [*rows, *recent, *pool_rows]))
             revisions = {k: [] for k in ids}
             for offset in range(0, len(ids), 256):
                 batch = ids[offset : offset + 256]
@@ -823,24 +889,33 @@ class Memory(PlanRuntime):
             else:
                 rows = self._hybrid(query, rows, recent, self._embeddings, limit)
                 backend += "+langchain"
-        selection = {r["mid"]: r["rev"] for r in rows}
-        hidden = {
-            k: [v for v in revisions[k] if v != rev] for k, rev in selection.items()
-        }
-        diagnostic = dict(
-            version=mode,
-            backend=backend,
-            budget=cap,
-            unit="utf8_bytes" if self._count is _bytes else "tokens",
-            revisions=selection,
-            hidden_revisions=hidden,
-        )
-        return query, as_of, diagnostic, {r["mid"]: public(r) for r in rows}
 
-    def _project(self, policy, snapshot):
+        def make_snapshot(rows, backend):
+            selection = {r["mid"]: r["rev"] for r in rows}
+            hidden = {
+                k: [v for v in revisions[k] if v != rev] for k, rev in selection.items()
+            }
+            diagnostic = dict(
+                version=mode,
+                backend=backend,
+                budget=cap,
+                unit="utf8_bytes" if self._count is _bytes else "tokens",
+                revisions=selection,
+                hidden_revisions=hidden,
+            )
+            return query, as_of, diagnostic, {r["mid"]: public(r) for r in rows}
+
+        return (
+            make_snapshot(rows, backend),
+            make_snapshot(pool_rows, "key" if key is not None else "eligible")
+            if _pool_size
+            else None,
+        )
+
+    def _project(self, policy, snapshot, override=None):
         query, as_of, diagnostic, records = snapshot
         cap = diagnostic["budget"]
-        plugin = self._plugins.get(policy)
+        plugin = override or self._plugins.get(policy)
         diagnostic = dict(deepcopy(diagnostic), policy=policy)
         if isinstance(plugin, ReaderSpec):
             diagnostic.update(

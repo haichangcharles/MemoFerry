@@ -2,6 +2,14 @@
 
 from .async_client import AsyncMemory
 from .client import Memory
+from .engines import (
+    ENGINE_API,
+    Component,
+    EngineSpec,
+    RankRequest,
+    load_component,
+    load_engine,
+)
 from .memory import MemoryView, project_memory
 from .pipeline import Projection, Turn, project
 from .plans import PLAN_API, ContextPlan
@@ -15,9 +23,19 @@ from .readers import (
     ReadResult,
     load_reader,
 )
+from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "ThreadRoute",
+    "ThreadView",
+    "TurnRequest",
+    "ENGINE_API",
+    "EngineSpec",
+    "Component",
+    "RankRequest",
+    "load_engine",
+    "load_component",
     "PLAN_API",
     "PostgresStorage",
     "ContextPlan",

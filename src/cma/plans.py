@@ -18,8 +18,8 @@ _ALLOWED = {
     "CREATE_THREAD": {"topic"},
     "RESUME_THREAD": set(),
     "DEACTIVATE_THREAD": set(),
-    "PUT": {"key", "value", "expected_revision"},
-    "SUPERSEDE": {"key", "value", "expected_revision"},
+    "PUT": {"key", "value", "expected_revision", "metadata"},
+    "SUPERSEDE": {"key", "value", "expected_revision", "metadata"},
     "INVALIDATE_DEPENDENTS": {"source"},
     "DEACTIVATE": {"source"},
     "REACTIVATE": {"source"},
@@ -120,6 +120,11 @@ def _state(db, user, threads):
         scope = user, thread
         life.sweep(db, scope)
         digest.update(_json([scope, life.extras(db, scope)]).encode())
+        for event in db.execute(
+            "SELECT event_id FROM cma_events WHERE owner=? AND thread=? AND details LIKE ? ORDER BY event_id",
+            (*scope, '%"action":"feedback"%'),
+        ):
+            digest.update(event[0].encode())
         for row in db.execute(
             "SELECT mid,seq,rev FROM versions WHERE owner=? AND thread=? ORDER BY seq",
             scope,
@@ -173,9 +178,12 @@ class PlanRuntime:
                 or bool(row) != (action == "SUPERSEDE")
             ):
                 raise ValueError("Plan revision conflict")
+            from .client import _attrs
+
+            attrs = _attrs(op["metadata"]) if "metadata" in op else None
             change = self._write(
                 scope,
-                [({"role": "user", "content": value}, key, None)],
+                [({"role": "user", "content": value}, key, attrs)],
                 expected=rev,
                 dedup=True,
                 _db=db,

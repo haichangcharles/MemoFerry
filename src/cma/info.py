@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ._store import SCHEMA
 from .client import _BUILTINS, Memory
+from .engines import ENGINE_API
 from .memory import project_memory
 from .readers import READER_API
 from .writers import WRITER_API
@@ -55,6 +56,7 @@ def runtime_info(memory: Memory | None = None) -> dict:
         "sqlite_target_schema": SCHEMA,
         "managed_schema": 4,
         "context_plan_api": 1,
+        "engine_api": ENGINE_API,
         "reader_api": READER_API,
         "writer_api": WRITER_API,
         "builtin_policies": list(_BUILTINS),

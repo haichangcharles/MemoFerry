@@ -117,7 +117,11 @@ class Studio(BoundRouter):
         memcog=None,
         registry=None,
         allowed_hosts=(),
+        project=None,
     ):
+        from .doctor import inspect_project
+
+        self._project_check = inspect_project(project) if project is not None else None
         self._guard = RLock()
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -586,6 +590,7 @@ class Studio(BoundRouter):
                 },
                 reconnect=list(self._warnings),
                 conflicts=list(self._conflicts),
+                project_check=self._project_check,
                 ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],

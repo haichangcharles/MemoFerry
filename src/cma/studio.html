@@ -87,6 +87,7 @@ dialog::backdrop{background:#112b3170}
 <option value="connected">已连接</option>
 </select><small id="guide"></small>
 </div>
+<details id="health" hidden><summary id="healthTitle"></summary><p id="healthBody"></p></details>
 <div id="grid"></div>
 <small>连接时会发送一条固定测试查询。切换引擎只改变请求去向，不会搬移历史记忆。</small>
 </div></div></main>
@@ -119,6 +120,7 @@ function lock(){
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
+ $('healthBody').textContent='';$('healthTitle').textContent='';$('health').open=false
  $('goal').value='all';clearOutput();notice('')
 }
 function showMarket(){
@@ -182,6 +184,12 @@ function show(data){
  state=data;clearOutput();$('smart').checked=false;$('learning').hidden=!data.auto_search;scores(data)
  $('workspace').hidden=false;$('login').hidden=true;$('logout').hidden=false
  $('identity').textContent=data.user+' / '+data.thread
+ const audit=data.project_check
+ $('health').hidden=!audit
+ if(audit){
+  $('healthTitle').textContent='项目只读检查 · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified
+  $('healthBody').textContent='启动时发现 '+audit.overlapping_events+' 个事件配置了多个记忆动作。请核对写入来源。配置重叠仅提示风险，不能证明重复执行。'+audit.files.map(f=>f.file+' '+(f.status==='observed'?f.hooks+' Hook / '+f.servers+' MCP':'未核验')).join(' · ')
+ }
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
  const cur=data.cards.find(c=>c.name===selected)
  $('current').textContent=cur?.title||'选择一个引擎'

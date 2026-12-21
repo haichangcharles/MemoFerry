@@ -120,6 +120,7 @@ def launch(args):
             memcog=args.memcog,
             registry=args.registry,
             allowed_hosts=args.allow_host,
+            project=args.project,
         ) as studio,
         socket.socket() as sock,
     ):

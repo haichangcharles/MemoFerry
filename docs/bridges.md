@@ -47,3 +47,11 @@ In Studio choose **本地源码与桥接 → agmem → 获取官方源码**. Con
 The adapter uses Repository.init, stage_directory, commit and SearchIndex.index_file/search_index. Each scope has a new repository. The index matches a preview of the first 500 characters plus metadata. Identical content is deduplicated by the upstream index. The adapter uses a stable content ID. A successful search returns the full stored text. Indexing and commit are distinct writes. Do not assume atomic recovery or blindly replay a timed-out write.
 
 Run `python examples/verify_studio.py --agmem --browser /path/to/chromium` with Playwright, Git, Linux isolation support and Studio dependencies to test a fresh install. This fetches the pinned project twice. The browser test selects the preset, writes identical notes, checks native and mixed reads, disconnects and reconnects at 1230 and 360 px.
+
+## Inspect existing client integrations
+
+Run `cma-provider doctor --project /path/to/project` for a local JSON report or `python3 start_studio.py --project /path/to/project` for a startup summary in the operator interface. Without an explicit project, client checks are off. The CLI also inventories the current root's bridge snapshots, drafts and retained scope counts.
+
+The check reads six known project paths. It recognizes .mcp.json, .cursor/mcp.json, .vscode/mcp.json, .claude/settings.json, .claude/settings.local.json and .codex/config.toml. TOML requires Python 3.11+. Links, unreadable configurations and files over 1 MiB are reported as unverified. The check looks for memory-related names, repeated server command or URL configurations and multiple hooks on one event. It ignores server authentication fields. Different accounts can have the same command. A wrapper with an unrelated name may be missed. Repetition across clients is only a review hint. A count of zero does not guarantee a clean environment.
+
+The summary omits commands, endpoint values, environment values and file contents. It does not enumerate running processes, prove duplicate execution, modify configurations or stop independent services. Re-run after changes. Disconnect routes before uninstalling a bridge. Dropping versions keeps author files and stored notes.

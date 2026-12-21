@@ -21,6 +21,9 @@ def exercise(page, url, token, services, agmem=False):
     expect(page.locator("#workspace")).to_be_visible()
     assert "#" not in page.url
     assert page.evaluate("localStorage.length+sessionStorage.length") == 0
+    if not services:
+        expect(page.locator("#healthTitle")).to_contain_text("重复 Hook 1")
+        assert "PRIVATE-FIXTURE" not in page.content()
     page.select_option("#goal", "local")
     expect(page.locator("#grid article")).to_have_count(2)
     page.select_option("#goal", "service")
@@ -169,7 +172,14 @@ def main():
                 sock.close()
                 root = Path(d)
                 services = {}
-                extra = []
+                project = root / "test-project"
+                settings = project / ".claude" / "settings.json"
+                settings.parent.mkdir(parents=True)
+                action = {"command": "memory-store PRIVATE-FIXTURE"}
+                settings.write_text(
+                    json.dumps({"hooks": {"Stop": [{"hooks": [action, action]}]}})
+                )
+                extra = ["--project", str(project)]
                 if args.live:
                     root = args.root
                     extra = ["--memcog", str(args.memcog)]
@@ -213,13 +223,16 @@ def main():
                     page = browser.new_page(viewport=dict(width=width, height=860))
                     page.on("pageerror", lambda e: print("Page error", e))
                     try:
-                        exercise(page, url, token, services, args.agmem)
+                        if args.agmem:
+                            exercise(page, url, token, services, agmem=True)
+                        else:
+                            exercise(page, url, token, services)
                     except Exception:
-                        print(
-                            "Status",
-                            page.text_content("#notice"),
-                            page.text_content("#err"),
-                        )
+                        if not page.is_closed():
+                            print(
+                                "Status",
+                                page.locator("#notice, #err").all_text_contents(),
+                            )
                         raise
                     finally:
                         page.close()

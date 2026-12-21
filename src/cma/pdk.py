@@ -91,6 +91,9 @@ def check_native(native):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cma-provider")
     subs = p.add_subparsers(dest="action", required=True)
+    audit = subs.add_parser("doctor")
+    audit.add_argument("--root", default="~/.opencma")
+    audit.add_argument("--project", type=Path)
     bridge = subs.add_parser("bridge")
     bridge.add_argument("--root", default="~/.opencma")
     actions = bridge.add_subparsers(dest="task", required=True)
@@ -113,6 +116,7 @@ def main(argv=None):
             )
     studio = subs.add_parser("studio")
     studio.add_argument("--root", default="~/.opencma")
+    studio.add_argument("--project", type=Path)
     studio.add_argument("--port", type=int, default=8767)
     studio.add_argument("--user", default="local")
     studio.add_argument("--thread", default="default")
@@ -204,7 +208,11 @@ def main(argv=None):
                 app = create_gateway({token: hub}, marketplace=market)
                 uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
         return
-    if args.action == "bridge":
+    if args.action == "doctor":
+        from .doctor import doctor
+
+        result = doctor(args.root, args.project)
+    elif args.action == "bridge":
         from .bridge import Bridge
 
         local = Bridge(args.root, args.name)

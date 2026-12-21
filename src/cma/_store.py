@@ -4,11 +4,14 @@ import json
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
 import Stemmer
+
+from . import lifecycle as life
 
 APP_ID = 0x434D4131
 SCHEMA = 3
@@ -98,7 +101,7 @@ class Store:
                     db.execute("PRAGMA user_version=1")
                 elif (
                     aid != APP_ID
-                    or version not in (1, 2, SCHEMA)
+                    or version not in (1, 2, SCHEMA, life.MANAGED_SCHEMA)
                     or "versions" not in tables
                 ):
                     raise ValueError("Unrecognized or newer memory database")
@@ -111,6 +114,8 @@ class Store:
                 if version < 3:
                     db.execute("ALTER TABLE versions ADD COLUMN source_seq INTEGER")
                 db.execute("CREATE INDEX IF NOT EXISTS replies ON versions(source_seq)")
+                for statement in life.TABLES:
+                    db.execute(statement)
                 if version < SCHEMA or "lex" not in tables:
                     self.rebuild(db)
                 else:
@@ -151,7 +156,8 @@ class Store:
             "INSERT INTO lex(rowid,content) VALUES(?,?)",
             ((r["seq"], indexed(r)) for r in db.execute("SELECT * FROM versions")),
         )
-        db.execute(f"PRAGMA user_version={SCHEMA}")
+        if db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA:
+            db.execute(f"PRAGMA user_version={SCHEMA}")
         self.fts = fts
 
     @staticmethod
@@ -170,24 +176,16 @@ class Store:
 
     @staticmethod
     def remove(db, owner, thread, mid=None):
-        where = "owner=? AND thread=?"
-        args = [owner, thread]
-        if mid is not None:
-            where += " AND (mid=? OR source_seq IN (SELECT seq FROM versions WHERE mid=? AND owner=? AND thread=?))"
-            args.extend([mid, mid, owner, thread])
-        db.execute(
-            "DELETE FROM lex WHERE rowid IN (SELECT seq FROM versions WHERE "
-            + where
-            + ")",
-            args,
-        )
-        return db.execute("DELETE FROM versions WHERE " + where, args).rowcount
+        return life.erase(db, (owner, thread), mid)
 
     def candidates(self, db, owner, thread, query, mode, as_of, key, limit, where=None):
         # Choose a revision before matching. A query about an obsolete value
         # must never pull that value back into the reader by lexical similarity.
-        conditions = ["v.owner=:owner", "v.thread=:thread"]
-        params = dict(owner=owner, thread=thread, stop=as_of, key=key, cap=limit)
+        life.sweep(db, (owner, thread))
+        conditions = ["v.owner=:owner", "v.thread=:thread", life.live_condition()]
+        params = dict(
+            owner=owner, thread=thread, stop=as_of, key=key, cap=limit, now=time.time()
+        )
         if where is not None:
             if (
                 not isinstance(where, dict)
@@ -216,7 +214,7 @@ class Store:
         parent_rev = rev.replace("v.mid", "parent.mid")
         conditions.append(
             "(v.source_seq IS NULL OR EXISTS (SELECT 1 FROM versions parent "
-            "WHERE parent.seq=v.source_seq AND parent.owner=v.owner AND parent.thread=v.thread AND parent.rev="
+            "WHERE parent.seq=v.source_seq AND parent.owner=v.owner AND parent.thread=v.thread AND NOT EXISTS (SELECT 1 FROM cma_states t WHERE t.mid=parent.mid AND (t.inactive=1 OR t.expires<=:now)) AND parent.rev="
             + parent_rev
             + (" AND cma_matches(parent.attrs,:attrs)" if where is not None else "")
             + "))"

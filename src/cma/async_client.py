@@ -11,6 +11,13 @@ _CLEAR = frozenset(
     {
         "add",
         "write",
+        "purge_expired",
+        "feedback",
+        "events",
+        "graph",
+        "propose_plan",
+        "apply_plan",
+        "preview_plan",
         "upsert",
         "update",
         "import_mem0",
@@ -168,3 +175,31 @@ class AsyncMemory:
     @wraps(Memory.set_policy)
     async def set_policy(self, *args, **kwargs):
         return await self._call("set_policy", *args, **kwargs)
+
+    @wraps(Memory.preview_plan)
+    async def preview_plan(self, *args, **kwargs):
+        return await self._call("preview_plan", *args, **kwargs)
+
+    @wraps(Memory.apply_plan)
+    async def apply_plan(self, *args, **kwargs):
+        return await self._call("apply_plan", *args, **kwargs)
+
+    @wraps(Memory.propose_plan)
+    async def propose_plan(self, *args, **kwargs):
+        return await self._call("propose_plan", *args, **kwargs)
+
+    @wraps(Memory.graph)
+    async def graph(self, *args, **kwargs):
+        return await self._call("graph", *args, **kwargs)
+
+    @wraps(Memory.events)
+    async def events(self, *args, **kwargs):
+        return await self._call("events", *args, **kwargs)
+
+    @wraps(Memory.feedback)
+    async def feedback(self, *args, **kwargs):
+        return await self._call("feedback", *args, **kwargs)
+
+    @wraps(Memory.purge_expired)
+    async def purge_expired(self, *args, **kwargs):
+        return await self._call("purge_expired", *args, **kwargs)

@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing, nullcontext
 from contextvars import ContextVar
 from copy import deepcopy
@@ -10,9 +11,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from . import lifecycle as life
 from ._store import Store, public
 from .memory import project_memory
 from .pipeline import Turn
+from .plans import PlanRuntime
 from .readers import ReaderSpec, _decisions, _read_records, _run_spec, _validate_view
 from .writers import WriteRequest, WriterSpec, validate_plan
 
@@ -122,7 +125,7 @@ def _bytes(text):
     return len(text.encode("utf-8"))
 
 
-class Memory:
+class Memory(PlanRuntime):
     """A local SQLite store. Each operation is confined to one user and thread."""
 
     def __init__(
@@ -251,6 +254,19 @@ class Memory:
                         )
                     )
                     continue
+                if op.action == "retire":
+                    row = next(r for r in records if r.key == op.key)
+                    life.set_state(db, row.id, inactive=True)
+                    events.append(
+                        dict(
+                            id=row.id,
+                            key=op.key,
+                            reason=op.reason,
+                            event="RETIRE",
+                            revision=row.revision,
+                        )
+                    )
+                    continue
                 item = ({"role": "user", "content": op.text}, op.key, attrs)
                 row = self._write(
                     scope, [item], dedup=True, expected=op.expected_revision, _db=db
@@ -308,7 +324,16 @@ class Memory:
             (*scope, _valid(mid, "id")),
         ).fetchone()
 
-    def add(self, messages, *, user_id, thread_id="default", key=None, metadata=None):
+    def add(
+        self,
+        messages,
+        *,
+        user_id,
+        thread_id="default",
+        key=None,
+        metadata=None,
+        ttl=None,
+    ):
         """Append text or role/content messages atomically. A stable key revises a fact."""
         scope = _scope(user_id, thread_id)
         if isinstance(messages, str):
@@ -324,7 +349,9 @@ class Memory:
                     "Explicit keys apply to a single message and may not start with auto."
                 )
         attrs = None if metadata is None else _attrs(metadata)
-        return self._write(scope, [(message, key, attrs) for message in messages])
+        return self._write(
+            scope, [(message, key, attrs) for message in messages], ttl=ttl
+        )
 
     def upsert(
         self,
@@ -335,6 +362,7 @@ class Memory:
         thread_id="default",
         metadata=None,
         expected_revision=None,
+        ttl=None,
     ):
         """Keyed write. Identical state returns UNCHANGED within one write transaction."""
         scope = _scope(user_id, thread_id)
@@ -348,7 +376,11 @@ class Memory:
             message = {"role": "user", "content": message}
         attrs = None if metadata is None else _attrs(metadata)
         return self._write(
-            scope, [(message, key, attrs)], dedup=True, expected=expected_revision
+            scope,
+            [(message, key, attrs)],
+            dedup=True,
+            expected=expected_revision,
+            ttl=ttl,
         )
 
     def import_mem0(
@@ -373,10 +405,21 @@ class Memory:
         )
 
     def _write(
-        self, scope, items, *, dedup=False, expected=None, reject_change=False, _db=None
+        self,
+        scope,
+        items,
+        *,
+        dedup=False,
+        expected=None,
+        reject_change=False,
+        _db=None,
+        ttl=None,
     ):
         results = []
         with self._store.transaction(True) if _db is None else nullcontext(_db) as db:
+            if ttl is not None:
+                ttl = life.timestamp(ttl)
+            life.sweep(db, scope)
             for message, key, attrs in items:
                 if not isinstance(message, dict) or message.get("role") not in (
                     "user",
@@ -419,6 +462,8 @@ class Memory:
                         json.loads(attrs), sort_keys=True
                     ) == json.dumps(json.loads(prior["attrs"]), sort_keys=True)
                     if equal:
+                        if ttl is not None:
+                            life.set_state(db, prior["mid"], expires=time.time() + ttl)
                         results.append(dict(public(prior), event="UNCHANGED"))
                         continue
                     if reject_change:
@@ -442,17 +487,27 @@ class Memory:
                     ),
                     source_seq=source,
                 )
+                if ttl is not None:
+                    life.set_state(db, mid, expires=time.time() + ttl)
                 results.append(dict(public(row), event="UPDATE" if prior else "ADD"))
         self._trace.set(None)
         return {"results": results}
 
+    def purge_expired(self, *, user_id, thread_id="default"):
+        """Delete expired identities and their dependents in this scope."""
+        self._trace.set(None)
+        with self._store.transaction(True) as db:
+            return life.sweep(db, _scope(user_id, thread_id))
+
     def get(self, memory_id, *, user_id, thread_id="default"):
         with self._store.transaction() as db:
+            life.sweep(db, _scope(user_id, thread_id))
             row = self._existing(db, _scope(user_id, thread_id), memory_id)
             return public(row) if row else None
 
     def history(self, memory_id, *, user_id, thread_id="default"):
         with self._store.transaction() as db:
+            life.sweep(db, _scope(user_id, thread_id))
             return [
                 public(r)
                 for r in db.execute(
@@ -490,6 +545,7 @@ class Memory:
     ):
         scope = _scope(user_id, thread_id)
         with self._store.transaction(True) as db:
+            life.sweep(db, scope)
             prev = self._existing(db, scope, memory_id)
             if prev is None:
                 raise KeyError(memory_id)
@@ -523,7 +579,10 @@ class Memory:
     def delete_all(self, *, user_id, thread_id="default"):
         """Purge exactly one scope. Returns the number of revisions removed."""
         with self._store.transaction(True) as db:
-            count = self._store.remove(db, *_scope(user_id, thread_id))
+            scope = _scope(user_id, thread_id)
+            count = self._store.remove(db, *scope)
+            for table in ("cma_events", "cma_threads"):
+                db.execute(f"DELETE FROM {table} WHERE owner=? AND thread=?", scope)
         self._trace.set(None)
         return count
 
@@ -782,6 +841,8 @@ class Memory:
         """Export one entire scope, including superseded revisions, as JSON-safe data."""
         scope = _scope(user_id, thread_id)
         with self._store.transaction() as db:
+            life.sweep(db, scope)
+            extra = life.extras(db, scope)
             rows = [
                 public(r)
                 for r in db.execute(
@@ -790,7 +851,11 @@ class Memory:
                 )
             ]
         return dict(
-            format="cma.history.v1", user_id=scope[0], thread_id=scope[1], records=rows
+            format="cma.history.v2" if extra else "cma.history.v1",
+            user_id=scope[0],
+            thread_id=scope[1],
+            records=rows,
+            **({"lifecycle": extra} if extra else {}),
         )
 
     def restore(self, snapshot, *, user_id, thread_id="default"):
@@ -800,7 +865,10 @@ class Memory:
         ):
             raise ValueError("Invalid export")
         scope = _scope(user_id, thread_id)
-        if snapshot.get("format") != "cma.history.v1" or scope != (
+        if snapshot.get("format") not in (
+            "cma.history.v1",
+            "cma.history.v2",
+        ) or scope != (
             snapshot.get("user_id"),
             snapshot.get("thread_id"),
         ):
@@ -817,6 +885,8 @@ class Memory:
                     "SELECT 1 FROM sqlite_sequence WHERE name='versions' AND seq>0"
                 ).fetchone()
             ):
+                raise ValueError("Restore requires a new database")
+            if db.execute("SELECT 1 FROM cma_threads LIMIT 1").fetchone():
                 raise ValueError("Restore requires a new database")
             for row in snapshot["records"]:
                 mid = _valid(row["id"], "id")
@@ -873,5 +943,11 @@ class Memory:
                     seq,
                     source_seq=source,
                 )
+            if snapshot["format"] == "cma.history.v2":
+                life.restore_extras(
+                    db, scope, snapshot.get("lifecycle"), snapshot["records"]
+                )
+            elif "lifecycle" in snapshot:
+                raise ValueError("Lifecycle requires history v2")
         self._trace.set(None)
         return len(snapshot["records"])

@@ -53,6 +53,8 @@ def runtime_info(memory: Memory | None = None) -> dict:
         "distribution_version": _version(root),
         "sdk_files_sha256": _fingerprint(root),
         "sqlite_target_schema": SCHEMA,
+        "managed_schema": 4,
+        "context_plan_api": 1,
         "reader_api": READER_API,
         "writer_api": WRITER_API,
         "builtin_policies": list(_BUILTINS),

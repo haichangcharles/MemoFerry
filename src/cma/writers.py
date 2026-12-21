@@ -83,9 +83,15 @@ def validate_plan(plan, records):
             or op.expected_revision < 0
             or not isinstance(op.reason, str)
             or not re.fullmatch("[A-Za-z][A-Za-z0-9_.-]{0,63}", op.reason)
-            or op.action != "put"
+            or op.action not in ("put", "retire")
             or not isinstance(op.text, str)
-            or not op.text.strip()
+            or (op.action == "put" and not op.text.strip())
+            or (
+                op.action == "retire"
+                and (
+                    op.text != "" or op.metadata is not None or not op.expected_revision
+                )
+            )
             or "\x00" in op.text
         ):
             raise ValueError("Invalid writer operation")

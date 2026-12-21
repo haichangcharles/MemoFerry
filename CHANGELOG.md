@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0
+
+- Router API 1 adds scoped MemoryRouter grants, RouterClient and an optional HTTP gateway. Clients can inspect capabilities, select native or managed engines and see routing attempts and usage. Explicit search fallback handles selected transport failures. The router never retries a write.
+- Add Hindsight, EverOS and MemCog adapters plus managed retrieval over verified imports. HindsightSession keeps the official client on one event loop. MemCog needs a pinned source checkout, a POSIX Python 3.12+ worker and a local model for generation. Track uncertain EverOS and MemCog writes by session ID.
+- Add typed metadata predicates before candidate selection on SQLite and PostgreSQL. A route with a custom managed retriever hides raw inventory. New verification examples exercise actual loopback HTTP, Mem0 and optional live provider services.
+- Existing storage formats, default R33 policy and required dependencies are unchanged. See [verification details](docs/verification-0.22.md) before using live engines.
+
 ## 0.21.0
 
 - Engine API 1 adds eight replaceable stages, pinned distribution loading, isolated per-handle selection, managed comparisons and an installable example. R33 remains the default. No new required packages or schema changes.

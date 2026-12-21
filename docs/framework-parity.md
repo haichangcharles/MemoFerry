@@ -1,17 +1,23 @@
 # 开源记忆框架的接口对照与复用
 
-范围为 OpenCMAmemory 0.21.0 的本地 Python SDK。下表比对公开文档、数据结构与本仓库测试，未在其他系统上跑模型或质量评测。
+范围为 OpenCMAmemory 0.22.0。下表比对工程能力。[实测记录](verification-0.22.md) 单列实际运行的后端、模型与限制。
 
 | 参考实现 | 复用或适配 | 仍有的差距 |
 |---|---|---|
-| [Mem0 异步接口](https://docs.mem0.ai/open-source/features/async-memory) 与 [元数据过滤](https://docs.mem0.ai/open-source/features/metadata-filtering) | AsyncMemory 与同步接口共用存储和读取规则。where 在取前 K 条、嵌入、投影之前生效。 | 单句柄串行。仅支持顶层标量等值且全部满足。需要范围、集合、嵌套逻辑时应专门扩展。 |
+| [Mem0 异步接口](https://docs.mem0.ai/open-source/features/async-memory) 与 [元数据过滤](https://docs.mem0.ai/open-source/features/metadata-filtering) | AsyncMemory 与同步接口共用存储和读取规则。where 在取前 K 条、嵌入、投影之前生效。 | 单句柄串行。已支持数值范围、集合、存在性和嵌套逻辑。仍限顶层字段，未实现数组包含、字符串匹配和 Mem0 过滤表达式的完整互译。 |
 | [Mem0 Python 源码](https://github.com/mem0ai/mem0/blob/main/mem0/memory/main.py) 的 get_all | 支持离线逐页导入可核验用户范围的文本事实。保留来源、标识和时间，重复导入相同内容无新增。 | 仅处理明确的记录子集。缺少实时同步、上游删除同步、代理独占记忆和完整事件历史。 |
 | [Hindsight 文档标识和更新](https://hindsight.ai/oss/developer/api/retain) | 借鉴稳定来源标识。upsert 用用户、线程和 key 定位同一项，保留历史修订，支持预期修订号。 | 本地以一项事实为单位。未实现整份文档重提取及多个派生事实的联动更新。 |
 | [LangGraph 持久化](https://docs.langchain.com/oss/python/langgraph/persistence) 与 [长期记忆命名空间](https://docs.langchain.com/oss/python/langchain/long-term-memory) | 保留外部运行状态与长期记忆的分工。直接使用 LangChain Core 的 BaseRetriever、Document 和 InMemoryVectorStore，支持线程内按元数据和策略读取。 | 提供 LangGraph 读取节点及 sqlite-vec、pgvector 持久化。尚未提供 LangGraph BaseStore 或检查点后端。 |
 
+## 对标后的工程改动
+
+- 检索前过滤已覆盖 SQLite 与 PostgreSQL。缺失字段、空值、布尔值、数值及回复父记录各自有回归测试。对不支持过滤的原生路由，包含该路由的回退链也会被拒绝。
+- 原生查询保留后端语义。统一 API 可绑定用户、线程与允许的引擎，分别计量。托管路径支持来源、版本、失活、期限与预算控制。外部后端的权限、密钥和存储由部署者管理。
+- 仍需补齐的工程能力包括持久化跨进程用量核算、可靠的跨库变更及删除同步、更多向量存储后端与非 Python SDK。现有 API 没有提供商业托管、统一账单或基于质量的自动选路。
+
 ## 实际依赖
 
-运行时直接使用 Python sqlite3 事务、[asyncio.to_thread](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread) 和 [PyPA entry points](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/)。继续复用 PyStemmer 和可选 LangChain Core，不增加必装库。[原生适配与混合模式](engines.md) 支持调用官方 Mem0 与 LangGraph Store。Mem0 的实时排序会复核已导入记录，应用仍负责同步和删除。Hindsight 仅为标识设计参考。
+运行时直接使用 Python sqlite3 事务、[asyncio.to_thread](https://docs.python.org/3/library/asyncio-task.html#asyncio.to_thread) 和 [PyPA entry points](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/)。继续复用 PyStemmer 和可选 LangChain Core，不增加必装库。[原生适配与混合模式](engines.md) 支持调用官方 Mem0 与 LangGraph Store。Mem0 的实时排序会复核已导入记录，应用仍负责同步和删除。[Hindsight、EverOS 和 MemCog](providers-native.md) 已有原生与 CMA 混合接入。
 
 ## 迁移 Mem0 事实
 

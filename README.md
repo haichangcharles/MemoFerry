@@ -1,8 +1,10 @@
 # OpenCMAmemory
 
-Local, versioned memory for a conversational agent. Give CMA a user and a thread. It stores the original messages, retrieves relevant records and returns an excerpt for your model. A changed decision can displace both the old value and a reply grounded in it. Ask for an earlier version to recover the old decision.
+**One API for memory and context engines.** Route each request to a native provider or combine its retrieval with CMA's version tracking, lifecycle rules and context compiler. Run the router inside an application or behind your own HTTP gateway. The default local engine runs offline.
 
-## Install 0.21.0
+[Router API](docs/router.md) · [Native providers](docs/providers-native.md) · [Integration results](docs/verification-0.22.md) · [中文说明](docs/zh.md)
+
+## Install 0.22.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -13,20 +15,40 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
 python examples/quickstart.py
+python examples/router.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.21.0/context_map_agent-0.21.0-py3-none-any.whl) · [Source distribution](packages/0.21.0/context_map_agent-0.21.0.tar.gz) · [Hashes](packages/0.21.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.22.0/context_map_agent-0.22.0-py3-none-any.whl) · [Source distribution](packages/0.22.0/context_map_agent-0.22.0.tar.gz) · [Hashes](packages/0.22.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 
-## Framework 0.21
+## Choose a route
+
+```python
+from cma import Memory, MemoryRouter, Route
+
+with Memory(":memory:") as local:
+    router = MemoryRouter({
+        "local/cma": local,
+        "app/lookup": Route(local, search_only=True),
+    }, default="local/cma")
+    client = router.bind(user_id="alice", thread_id="poster", write=True)
+    client.add("The Atlas poster is black.")
+    result = client.search("Atlas", engine="app/lookup")
+    print(result["context"], result["routing"])
+```
+
+These two routes share a local history. To use other providers, register their clients with `open_engine`. [Six-route example](examples/verify_router.py) · [Run an HTTP client and server](examples/gateway_demo.py). Install `.[server,router]` for the gateway demo. The registry and the gateway are self-hosted. Switching providers leaves their data in place. A managed route needs an explicit import or an agreed data source.
+
+## Framework 0.22
 
 Use the same trusted CMA implementation with the SDK, service or agent host. The SDK executes proposals and checks revisions. Thread inference, semantic conflict decisions and learning belong to the supplied algorithm. The stable default remains R33. No model or hosted service is enabled by default.
 
 | Goal | Entry point |
 |---|---|
 | Mix components or change engines | [Engine API 1](docs/engines.md) · [Eight-stage demo](examples/managed_turn.py) |
+| Route to Hindsight, EverOS or MemCog | [Source pins, setup and mixed retrieval](docs/providers-native.md) |
 | Use a native client | [Mem0 and LangGraph Store](docs/engines.md) · [Local Mem0 check](examples/verify_mem0.py) |
 | Add a separate writer or reader | [Writer API 1](docs/writer-api.md) · [Reader API 1](docs/reader-api.md) |
 | Preview and apply changes across authorized threads | [Context Plan 1](docs/context-plan.md) · [Runnable example](examples/context_plan.py) |
@@ -168,7 +190,7 @@ Use one event loop per handle. Work runs in a worker thread, serialized per hand
 
 ### Version and retrieval rules
 
-- Use `where={"project": "poster", "active": True}` for exact top-level metadata matches on search, get_all or compare. All conditions must hold, including JSON value type. A linked reply must match along with its parent. Use retrieval="recent" for newest-first candidates without keyword or vector retrieval. Use fallback_policy="r33" on a custom reader search to opt into fallback on projection errors.
+- Use `where={"project": "poster", "active": True}` for exact top-level metadata matches on search, get_all or compare. All conditions must hold, including JSON value type. [Advanced filters](docs/router.md#managed-filters) also support numeric ranges, membership, existence and nested logic. A linked reply must match along with its parent. Use retrieval="recent" for newest-first candidates without keyword or vector retrieval. Use fallback_policy="r33" on a custom reader search to opt into fallback on projection errors.
 - Use explicit keys for important state. Automatic inference recognizes a limited set of affirmative English and Chinese statements, including simple attributes and color corrections. It can miss paraphrases or conflate statements. Set `auto_update=False` to accept only explicit revisions. This release relies on the caller for thread assignment.
 - An unkeyed assistant reply immediately after a keyed user statement links to that exact revision. Later changes suppress the dependent reply in current searches. Set `link_replies=False` if the next assistant message may be independent. Unlinked messages may still repeat an older value.
 - `version="auto"` recognizes simple original/previous questions. Override with `current`, `original` or `previous`. `as_of=seq` bounds history at an inclusive write sequence. With `previous`, facts without a prior revision are omitted. All scope and version restrictions apply before candidate text reaches the reader policy.

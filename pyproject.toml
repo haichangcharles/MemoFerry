@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "context-map-agent"
-version = "0.22.0.dev1"
-description = "Local versioned memory and budget-aware context selection for agents"
+version = "0.22.0"
+description = "Route memory requests across providers and compile versioned context for agents"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["PyStemmer==3.2.1"]

@@ -2,6 +2,8 @@
 
 A package release, SQLite schema and reader policy have separate versions. Installing a new package does not select a future experiment. Pin the package and the desired policy in your application.
 
+SDK 0.22 adds the optional [Router API 1](router.md), native providers and richer metadata predicates. Existing SDK histories need no conversion from 0.21. Switching databases or providers requires separate export, authorization and import. Keep using the existing service entry point for the Context Map UI.
+
 SDK 0.21 adds [Engine API 1](engines.md) and keeps the 0.20 storage format. Switch registered engines by name without rewriting ordinary history. Keep a backup for write experiments. Changing the reader cannot undo committed edits or transfer a native store. Re-preview pending plans after an upgrade.
 
 SDK 0.20 adds [Writer API 1](writer-api.md) and [Context Plan 1](context-plan.md). Managed schema 4 requires a pre-upgrade backup for downgrading to 0.18 or 0.19. Read logging is enabled by the supplied service.

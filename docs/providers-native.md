@@ -21,13 +21,13 @@ with Memory(":memory:", retriever=external_retriever(native)) as m:
     print(m.search("Atlas", **s)["context"])
 ```
 
-For EverOS, construct `open_engine("everos", client=httpx.Client(base_url="http://127.0.0.1:8000", timeout=600))` with a trusted server. Use a context manager to close that client. Flush confirms a session, and the search index can lag. Poll search for visibility without repeating the write. An uncertain flush requires checking the original session.
+For EverOS, construct `open_engine("everos", client=httpx.Client(base_url="http://127.0.0.1:8000", timeout=600))` with a trusted server. Use a context manager to close that client. A successful flush receipt sets search_visibility to unverified because the search index can lag. Poll search for visibility without repeating the write. An uncertain flush requires checking the original session.
 
 For MemCog use a clean local clone at the exact revision above. Use Python 3.12+ with the memcog extra on Linux or macOS. The worker uses a POSIX file lock, a separate per-scope directory and a loopback OpenAI-compatible model. Its file guards are defense in depth. Run trusted sources only in an isolated account with no unrelated data. The upstream model provider returns an empty dictionary. The worker binds that single transport in process without editing the checkout. The official storage, prompts, tools and navigation logic execute from the clone. There is a configurable per-call generation cap of 1,200 by default. A failed multi-step write can leave partial pages. Inspect the store before retrying. Use a supported English session for this adapter.
 
 ```python
 from cma import MemCogClient, open_engine
-client = MemCogClient("./MemCog", "./stores", base_url="http://127.0.0.1:8080/v1",
+client = MemCogClient("../MemCog", "./stores", base_url="http://127.0.0.1:8080/v1",
                       model="qwen-local", timeout=1200)
 native = open_engine("memcog", client=client)
 native.add("I chose black for the Atlas poster.", user_id="alice")
@@ -50,5 +50,23 @@ Run [verify_backends.py](../examples/verify_backends.py) only on disposable stor
 ```bash
 python examples/verify_backends.py hindsight --url http://127.0.0.1:8888 --write
 python examples/verify_backends.py everos --url http://127.0.0.1:8000 --write
-python examples/verify_backends.py memcog --checkout ./MemCog --storage ./stores --model-url http://127.0.0.1:8080/v1 --model qwen-local --write --agent
+python examples/verify_backends.py memcog --checkout ../MemCog --storage ./stores --model-url http://127.0.0.1:8080/v1 --model qwen-local --write --agent
 ```
+
+## Unified gateway verification
+
+Install the client extras in a separate Python 3.12+ environment. Deploy the upstream servers in their own environments. Place MemCog outside the SDK checkout.
+
+```bash
+python -m pip install '.[router,server,hindsight,everos,memcog]'
+git clone https://github.com/WeAgentAI/MemCog.git ../MemCog
+git -C ../MemCog checkout --detach fff97b2d419039f083a0f27802e62e650d3b0fdc
+```
+
+Use the actual clone location for --checkout in every command. After seeding all three providers with the same test user and thread, run the following command with those endpoints. It imports only the selected page into temporary SQLite stores and issues six real HTTP searches through [RouterClient](router.md). The gateway checks capabilities, reported route, expected text, read-only enforcement and per-route counts. The MemCog route in this read-only test has no model access.
+
+```bash
+python examples/verify_router.py --hindsight http://127.0.0.1:8888 --everos http://127.0.0.1:8000 --checkout ../MemCog --storage ./stores
+```
+
+Use the same store path for both scripts. Choose a single --user across providers. A new user needs a fresh seed. The release checks and limitations are in the [verification record](verification-0.22.md).

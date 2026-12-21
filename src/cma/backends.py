@@ -241,7 +241,17 @@ class EverOSEngine:
             state = flushed["status"]
         except Exception as exc:
             raise WriteUnconfirmed(self.name, sid) from exc
-        return dict(results=[dict(id=sid, event="FLUSH", kind="session", status=state)])
+        return dict(
+            results=[
+                dict(
+                    id=sid,
+                    event="FLUSH",
+                    kind="session",
+                    status=state,
+                    search_visibility="unverified",
+                )
+            ]
+        )
 
     def search(self, query, *, user_id, thread_id="default", limit=5):
         _check_limit(limit)

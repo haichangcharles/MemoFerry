@@ -148,7 +148,9 @@ class Federation(unittest.TestCase):
     def test_everos_scopes_and_flush(self):
         c = Ever()
         n = open_engine("everos", client=c)
-        self.assertEqual(n.add("Atlas", **S)["results"][0]["status"], "extracted")
+        receipt = n.add("Atlas", **S)["results"][0]
+        self.assertEqual(receipt["status"], "extracted")
+        self.assertEqual(receipt["search_visibility"], "unverified")
         self.assertEqual(c.calls[0][1]["session_id"], c.calls[1][1]["session_id"])
         self.assertFalse(n.search("Atlas", **S)["results"])
         owner = namespace("alice", "desk")

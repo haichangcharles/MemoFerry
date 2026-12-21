@@ -1,4 +1,16 @@
-# 本地快速接入
+# OpenCMAmemory
+
+OpenCMAmemory 是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
+
+## 0.22.0 路由与混用
+
+- 在仓库中运行 `python examples/router.py` 验证进程内调用。运行 `python -m pip install '.[server,router]'` 和 `python examples/gateway_demo.py` 即可在本地启动临时 HTTP 网关并完成写入、检索和授权验证。
+- 用 `client.catalog()` 查看授权引擎和支持的操作，用 `client.search("Atlas", engine="hindsight/native")` 选择已配置的引擎。切换到 `hindsight/cma` 后，框架复核导入记录的来源和当前版本，再编译上下文。路由名称由宿主指定。[六条真实路由示例](../examples/verify_router.py)
+- [Hindsight、EverOS、MemCog](providers-native.md) 与 [Mem0、LangGraph Store](engines.md) 按需安装。切换路由不会自动搬迁记忆。托管混合查询需显式导入。应用负责跨库更新和删除。
+- [路由协议](router.md) 包含按用户和线程授权、操作限制、显式查询回退、用量和高级过滤。计数随进程重启清零。第三方未报告的 token 用量保持未知。网关需自行部署和管理凭据。
+- [实测记录](verification-0.22.md) 包含固定源码版本、测试环境、异常和适用范围。第三方检索与 CMA 共享数据的方式会影响测量口径。
+
+## 本地快速接入
 
 在仓库目录执行 `python -m pip install .`，再运行 `python examples/quickstart.py`。默认无需模型和密钥。
 

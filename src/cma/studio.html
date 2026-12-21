@@ -136,6 +136,29 @@ dialog::backdrop{background:#112b3170}
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
 <div id="healthBody"></div></details>
+<details class="tool" id="handoff">
+<summary>交接给其他 Agent</summary>
+<p id="localOnly" hidden>请先将所需记录迁移到独立本地副本，再勾选交接内容。</p>
+<div id="shareForm">
+<label>接收方标识<input id="agent" autocomplete="off" placeholder="例如 Codex 或研究助理" maxlength="64" required></label>
+<label>限定检索范围<input id="topic" maxlength="8192" placeholder="可选，最多 64 条"></label>
+<button id="reviewShare">选择交接内容</button>
+<div id="shareReview" hidden>
+<p id="delta"></p>
+<button id="deltaOnly">只选未领取的记录</button>
+<div id="shareChoices" class="factList"></div>
+<button id="grant" class="primary" disabled>生成一次性凭证</button>
+</div>
+<div id="pass" hidden>
+<p>在同一台设备的接收端运行以下命令，按提示输入凭证。不要把凭证写进命令行或聊天记录。</p>
+<pre id="command"></pre>
+<label>一次性凭证<input id="ticket" type="password" readonly autocomplete="off"></label>
+<div class="row"><button id="copyPass">复制凭证</button><button id="hidePass">清除页面中的凭证</button></div>
+</div>
+<p><small>凭证有效期 10 分钟。接收方标识用于区分进度，持有凭证和标识的人均可领取。切换或重配引擎会取消待领取的交接。已领取的文本无法撤回。</small></p>
+</div>
+<div class="row"><strong>待领取</strong><button id="refreshPass">刷新状态</button></div><div id="grants"></div>
+</details>
 <div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
 <div id="choice">
 <select id="goal" aria-label="按接入需求筛选">
@@ -188,6 +211,7 @@ function lock(){
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
+ clearGrant();$('handoff').open=false;$('grants').replaceChildren();$('agent').value='';$('topic').value=''
  resetMove();$('move').open=false
  for(const k of ['past','to','from','undoPane','boundary'])$(k).replaceChildren()
  $('subset').value=''
@@ -357,6 +381,89 @@ $('applyMove').onclick=()=>{
  })
 }
 
+let grantReview=null
+function clearGrant(){
+ grantReview=null;$('shareReview').hidden=true;$('pass').hidden=true;$('ticket').value=''
+ $('shareChoices').replaceChildren();$('delta').textContent='';$('command').textContent='';$('grant').disabled=true
+}
+function listGrants(items){
+ const box=$('grants');box.replaceChildren()
+ if(!items.length)box.append(el('small','暂无待领取的交接'))
+ for(const g of items){
+  const row=el('div','','row')
+  row.append(el('small',g.agent+' · '+g.count+' 条 · 剩余约 '+Math.ceil(g.seconds/60)+' 分钟'),
+   button('撤销交接',()=>run(async()=>{
+    const grants=await api('/studio/handoff/revoke',{agent:g.agent})
+    return ()=>{clearGrant();listGrants(grants);notice('已停止这次交接。')}
+   })))
+  box.append(row)
+ }
+}
+function sharePanel(){
+ clearGrant()
+ const name=state.default?.split('/')[0]
+ const ok=state.targets.some(t=>t.startsWith(name+'/'))||state.trials.some(t=>t.available&&t.name===name)
+ $('localOnly').hidden=ok;$('shareForm').hidden=!ok
+ $('topic').value=''
+ $('topic').required=ok&&!state.engines[state.default.replace(/\/cma$/,'/native')].operations.includes('get_all')
+ $('topic').placeholder=$('topic').required?'必填，例如 Atlas':'可选，最多 64 条'
+ listGrants(state.handoffs)
+}
+$('refreshPass').onclick=()=>run(async()=>{
+ const data=await api('/studio')
+ return ()=>{if(!data.handoffs.some(g=>g.agent===$('agent').value.trim()))clearGrant();listGrants(data.handoffs)}
+})
+$('agent').oninput=$('topic').oninput=clearGrant
+$('reviewShare').onclick=()=>{
+ if(!$('agent').reportValidity()||!$('topic').reportValidity())return
+ clearGrant()
+ const input={agent:$('agent').value.trim(),source:state.default,query:$('topic').value.trim()}
+ run(async()=>{
+  const data=await api('/studio/handoff/preview',input)
+  return ()=>{
+   grantReview={...input,review_id:data.review_id}
+   $('shareReview').hidden=false
+   const fresh=data.rows.filter(r=>!r.received).length
+   $('delta').textContent='未领取 '+fresh+' · 已领取 '+(data.rows.length-fresh)+' · 已排除 '+data.excluded+'。默认不分享任何内容。'
+   for(const row of data.rows){
+    const line=el('label','','check'),i=el('input','')
+    i.type='checkbox';i.value=row.ref;i.dataset.fresh=String(!row.received)
+    i.onchange=updateGrant
+    const text=el('span','')
+    text.append(el('small',row.received?'已领取':'未领取'),document.createTextNode(row.text))
+    line.append(i,text);$('shareChoices').append(line)
+   }
+   updateGrant()
+  }
+ })
+}
+function updateGrant(){
+ const n=checked('shareChoices').length
+ $('grant').disabled=!n
+ $('grant').textContent='生成一次性凭证 · '+n+' 条'
+}
+$('deltaOnly').onclick=()=>{
+ for(const i of $('shareChoices').querySelectorAll('input'))i.checked=i.dataset.fresh==='true'
+ updateGrant()
+}
+$('grant').onclick=()=>{
+ if(!grantReview)return
+ const body={...grantReview,selected:checked('shareChoices')}
+ if(!confirm('允许 '+body.agent+' 领取勾选的 '+body.selected.length+' 条文本？之前发给同一标识的待领取凭证会失效。'))return
+ clearGrant()
+ run(async()=>{
+  const data=await api('/studio/handoff/issue',body)
+  return ()=>{
+   listGrants(data.grants);$('pass').hidden=false;$('ticket').value=data.ticket
+   $('command').textContent='python -m cma.handoff --port '+location.port+' --agent='+body.agent
+  }
+ })
+}
+$('copyPass').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('ticket').value);notice('已复制。请通过可信渠道交接，使用后清理剪贴板。')}
+ catch{$('ticket').select();notice('请手动复制选中的内容。')}
+}
+$('hidePass').onclick=clearGrant
 function doctorPanel(data){
  const audit=data.project_check,h=data.health,box=$('healthBody')
  box.replaceChildren()
@@ -398,7 +505,7 @@ function show(data){
  const cur=data.cards.find(c=>c.name===selected)
  const trial=data.trials.find(t=>t.name===selected),local=active?.endsWith('/local')
  $('current').textContent=trial?trialName(trial):cur?.title||'选择一个引擎'
- historyPanel()
+ historyPanel();sharePanel()
  $('route').textContent=active||'未选择'
  $('hybrid').hidden=!active||local
  $('hybrid').setAttribute('aria-pressed',String(!!mixed))
@@ -510,7 +617,7 @@ $('write').onsubmit=e=>{
  run(async()=>{
   const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
   const info=await api('/studio').catch(()=>null)
-  return ()=>{if(info){doctorPanel(info);state=info;historyPanel()}clearOutput();$('text').value='';$('save').open=false
+  return ()=>{if(info){doctorPanel(info);state=info;historyPanel();clearGrant()}clearOutput();$('text').value='';$('save').open=false
    if(r.routing.repeated_submission){$('health').open=true;notice(r.routing.engine+' 已接受相同文本，检查 Memory Doctor 后再提交。',true);return}
    notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
  })

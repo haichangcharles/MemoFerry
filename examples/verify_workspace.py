@@ -70,6 +70,64 @@ def exercise(page, url, token, services, agmem=False):
     search("black", "red")
     write("Atlas signed after migration")
     expect(page.locator("#undoPane")).to_contain_text("新增写入 1")
+    page.click("#handoff summary")
+    page.fill("#agent", "Codex")
+    page.click("#reviewShare")
+    expect(page.locator("#grant")).to_be_disabled()
+    page.locator("#shareChoices label").filter(has_text="signed").locator(
+        "input"
+    ).check()
+
+    def send():
+        page.once("dialog", lambda d: d.accept())
+        page.click("#grant")
+        expect(page.locator("#pass")).to_be_visible()
+        return page.input_value("#ticket")
+
+    key = send()
+    assert key and key not in page.url and key not in page.content()
+    from subprocess import run
+    import json
+    import sys
+
+    def receive(token):
+        return run(
+            [
+                sys.executable,
+                "-m",
+                "cma.handoff",
+                "--port",
+                url.rsplit(":", 1)[-1],
+                "--agent",
+                "Codex",
+            ],
+            input=token + "\n",
+            capture_output=True,
+            text=True,
+            timeout=12,
+        )
+
+    result = receive(key)
+    assert result.returncode == 0, result.stderr[-120:]
+    assert [r["memory"] for r in json.loads(result.stdout)["results"]] == [
+        "Atlas signed after migration"
+    ]
+    assert receive(key).returncode != 0
+    page.click("#refreshPass")
+    expect(page.locator("#ticket")).to_have_value("")
+    page.click("#reviewShare")
+    expect(page.locator("#delta")).to_contain_text("未领取 2 · 已领取 1")
+    page.click("#deltaOnly")
+    expect(page.locator("#shareChoices input:checked")).to_have_count(2)
+    key = send()
+    page.click("#grants button")
+    expect(page.locator("#ticket")).to_have_value("")
+    assert receive(key).returncode != 0
+    print(
+        width,
+        "Independent CLI claim, delta, replay rejection and revocation passed",
+        flush=True,
+    )
     rollback("otter/cma")
     search("black", "signed")
     page.locator("#past button").first.click()

@@ -212,6 +212,10 @@ class Studio(BoundRouter):
             if self._file.exists()
             else defaults
         )
+        from .handoff import Tickets
+
+        self._tickets = Tickets()
+        self._seen = saved.get("seen", {})
         self._trials = saved.get("trials", {})
         self._trial_writes = {}
         self._revision = saved.get("revision")
@@ -273,6 +277,7 @@ class Studio(BoundRouter):
         return self.packages.items.get(name, {}).get("sha256")
 
     def _policy(self):
+        self._tickets.pending.clear()
         # Never recommend a different database from the one the user selected.
         provider = (self._default or "").partition("/")[0]
         self._auto = None
@@ -312,7 +317,7 @@ class Studio(BoundRouter):
                 raise
             return data
 
-    def _save(self, profiles, default, reset=(), *, trials=None):
+    def _save(self, profiles, default, reset=(), *, trials=None, seen=None):
         from uuid import uuid4
 
         revision = uuid4().hex
@@ -329,6 +334,7 @@ class Studio(BoundRouter):
                         "ratings": ratings,
                         "trials": self._trials if trials is None else trials,
                         "revision": revision,
+                        "seen": self._seen if seen is None else seen,
                     },
                     ensure_ascii=False,
                 ),
@@ -627,6 +633,20 @@ class Studio(BoundRouter):
                 return {"facts": len(data["results"])}
             return restore_workspace(store, raw, grants=[Access(user, (thread,), True)])
 
+    def handoff(self, action, **options):
+        from .handoff import preview
+
+        with self._guard:
+            if self._closed:
+                raise ValueError("Closed studio")
+            if action == "revoke":
+                return self._tickets.revoke(**options)
+            return {
+                "preview": preview,
+                "issue": self._tickets.issue,
+                "claim": self._tickets.claim,
+            }[action](self, **options)
+
     def migrate(self, action, **options):
         with self._guard:
             if self._closed:
@@ -662,6 +682,7 @@ class Studio(BoundRouter):
                 health=self._doctor.report(self),
                 trials=trials.history(self),
                 targets=trials.local_targets(self),
+                handoffs=self._tickets.status(),
                 ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],
@@ -698,6 +719,8 @@ class Studio(BoundRouter):
     def close(self):
         with self._guard:
             self._closed = True
+            self._tickets.pending.clear()
+            self._doctor.undo.clear()
             while self._stacks:
                 self._stacks.popitem()[1].close()
 

@@ -187,3 +187,93 @@ class Workspace(unittest.TestCase):
         r = self.s.migrate("preview", source="otter/cma", target="cma/local")
         self.assertEqual(r["excluded"], 1)
         self.assertNotIn("sensitive", str(r))
+
+    def offer(self, agent="Codex"):
+        s = self.s
+        args = {"agent": agent, "source": s.catalog()["default"]}
+        page = s.handoff("preview", **args)
+        return s.handoff(
+            "issue",
+            **args,
+            selected=[page["rows"][0]["ref"]],
+            review_id=page["review_id"],
+        )["ticket"]
+
+    def test_incremental(self):
+        s = self.s
+        s.add("Note A")
+        token = self.offer()
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Other", token=token)
+        s.add("Note B")
+        r = s.handoff("claim", agent="Codex", token=token)
+        self.assertEqual([row["memory"] for row in r["results"]], ["Note A"])
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Codex", token=token)
+        raw = s._file.read_text()
+        for string in [token, "Note A", "Note B", "Codex"]:
+            self.assertNotIn(string, raw)
+        s.close()
+        s = self.new()
+        for who, n in [("Codex", 1), ("Other", 0)]:
+            rows = s.handoff("preview", source="cma/local", agent=who)["rows"]
+            self.assertEqual(sum(r["received"] for r in rows), n)
+
+    def test_recheck(self):
+        from unittest.mock import patch
+
+        s = self.s
+        m = s._routes["cma/local"].client
+        m.add("Red", key="color", user_id="local")
+        token = self.offer()
+        m.add("Black", key="color", user_id="local")
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Codex", token=token)
+        old = self.offer()
+        token = self.offer()
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Codex", token=old)
+        s.handoff("revoke", agent="Codex")
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Codex", token=token)
+        token = self.offer()
+        with patch("cma.handoff.monotonic", return_value=10**20):
+            with self.assertRaises(PermissionError):
+                s.handoff("claim", agent="Codex", token=token)
+        token = self.offer()
+        s.configure("otter", {})
+        s.select("cma/local")
+        with self.assertRaises(PermissionError):
+            s.handoff("claim", agent="Codex", token=token)
+
+    @unittest.skipUnless(API, "Studio extras")
+    def test_ticket_only(self):
+        from fastapi.testclient import TestClient
+        from cma.studio_app import create_studio
+
+        s = self.s
+        s.add("Atlas")
+        ticket = self.offer()
+        with TestClient(
+            create_studio(s, "a" * 32, client_token="b" * 32),
+            base_url="http://localhost",
+        ) as c:
+            c.headers.update({"Authorization": "Bearer " + ticket})
+            self.assertEqual(c.get("/v1/engines").status_code, 401)
+            self.assertEqual(
+                c.post("/studio/handoff/preview", json={"agent": "Codex"}).status_code,
+                403,
+            )
+            self.assertEqual(
+                c.post(
+                    "/studio/migrate/preview", json={"source": "cma/local"}
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                c.post("/v1/memories", json={"text": "no"}).status_code, 401
+            )
+            for code in (200, 403):
+                r = c.post("/v1/handoff", json={"agent": "Codex"})
+                self.assertEqual(r.status_code, code)
+                self.assertEqual(r.headers["cache-control"], "no-store")

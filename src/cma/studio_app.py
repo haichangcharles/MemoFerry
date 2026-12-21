@@ -34,6 +34,18 @@ class Repair(BaseModel):
     review_id: str | None = Field(None, min_length=64, max_length=64)
 
 
+class Recipient(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    agent: str = Field(min_length=1, max_length=64)
+
+
+class Handoff(Recipient):
+    source: str | None = Field(None, min_length=1, max_length=127)
+    query: str | None = Field(None, max_length=8192)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+    selected: list[str] | None = Field(None, min_length=1, max_length=64)
+
+
 class Transfer(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
     source: str = Field(min_length=1, max_length=127)
@@ -122,6 +134,31 @@ def create_studio(studio, admin_token, *, client_token=None):
             raise HTTPException(
                 409, "配置已变化、无法安全写入或撤销已过期。请重新检查。"
             ) from None
+
+    @app.post("/studio/handoff/{action}", dependencies=[Depends(admin)])
+    def handoff(action: str, body: Handoff):
+        if action not in ("preview", "issue", "revoke"):
+            raise HTTPException(404, "Unknown operation")
+        try:
+            return studio.handoff(action, **body.model_dump(exclude_none=True))
+        except Exception:
+            raise HTTPException(
+                409, "无法创建交接。请核对本地引擎、接收方和检索范围后重新预览。"
+            ) from None
+
+    @app.post("/v1/handoff")
+    def claim(
+        body: Recipient,
+        credentials: HTTPAuthorizationCredentials | None = Depends(auth),
+    ):
+        try:
+            if credentials and len(credentials.credentials) == 43:
+                return studio.handoff(
+                    "claim", agent=body.agent, token=credentials.credentials
+                )
+        except Exception:
+            pass
+        raise HTTPException(403, "Handoff unavailable")
 
     @app.post("/studio/migrate/{action}", dependencies=[Depends(admin)])
     def migrate(action: str, body: Transfer):

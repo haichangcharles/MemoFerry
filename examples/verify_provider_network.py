@@ -13,6 +13,41 @@ from cma import Marketplace, OpenCMAMemory, RouterClient
 from cma.gateway import create_gateway
 
 
+def test_foreign_server():
+    token = secrets.token_urlsafe(32)
+    server = subprocess.Popen(
+        ["node", str(Path(__file__).with_name("http_provider.mjs")), "alice", "海报"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "OPENCMA_TOKEN": token},
+    )
+    try:
+        base = server.stdout.readline().strip()
+        config = {
+            "engine": "edge/cma",
+            "providers": {
+                "edge": {
+                    "remote": {
+                        "base_url": base,
+                        "engine": "notebook/native",
+                        "token": token,
+                    }
+                }
+            },
+        }
+        with OpenCMAMemory.from_config(
+            config, user_id="alice", thread_id="海报"
+        ) as app:
+            key = app.add("Atlas black")["results"][0]["id"]
+            assert app.get_all(engine="edge")["results"][0]["id"] == key
+            assert app.search("Atlas", engine="edge")["results"][0]["id"] == key
+            assert "black" in app.search("Atlas")["context"]
+        print("Independent Node provider passed native, inventory and CMA calls")
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheel", type=Path)
@@ -23,6 +58,8 @@ def main():
     )
     parser.add_argument("--node", action="store_true")
     args = parser.parse_args()
+    if args.node:
+        test_foreign_server()
     scope = dict(user_id="test", thread_id="design")
     token = secrets.token_urlsafe(32)
     with (

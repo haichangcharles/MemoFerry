@@ -110,7 +110,16 @@ def local_mem0():
 
 
 def main():
-    from cma import EngineSpec, Memory, MemoryRouter, Route, mem0_retriever, open_engine
+    from cma import (
+        EngineSpec,
+        Memory,
+        MemoryRouter,
+        OpenCMAMemory,
+        Route,
+        export_facts,
+        mem0_retriever,
+        open_engine,
+    )
     from cma.components import ordered_compiler
 
     s = dict(user_id="alice", thread_id="poster")
@@ -123,6 +132,14 @@ def main():
         assert [h["memory"] for h in hits] == ["poster color is black"]
         page = native.get_all(**s)
         assert len(page["results"]) == 1
+        with OpenCMAMemory(
+            engine="mem0/cma", providers={"mem0": {"client": client}}, **s
+        ) as names:
+            assert "black" in names.search("poster color")["context"]
+            assert len(names.search("poster color", engine="mem0")["results"]) == 1
+        with Memory(":memory:") as destination:
+            export_facts(native, **s).restore(destination, **s)
+            assert "black" in destination.search("poster color", **s)["context"]
         ext = EngineSpec(
             "hybrid", "1", retriever=mem0_retriever(client), compiler=ordered_compiler()
         )

@@ -4,7 +4,7 @@ import hmac
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -105,9 +105,28 @@ def create_gateway(grants, *, marketplace=None):
                 "Provider failed. Check the original operation before retrying.",
             ) from None
 
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def console():
+        import base64
+        import hashlib
+        from importlib.resources import files
+
+        html = files("cma").joinpath("router.html").read_text(encoding="utf-8")
+        script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+        sha = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        return HTMLResponse(
+            html,
+            headers={
+                "Content-Security-Policy": f"default-src 'none'; script-src 'sha256-{sha}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            },
+        )
+
     @app.get("/v1/engines")
     def catalog(m=Depends(grant)):
-        return m.catalog()
+        data = m.catalog()
+        if marketplace is not None:
+            data["marketplace"] = True
+        return data
 
     @app.get("/v1/usage")
     def usage(m=Depends(grant)):

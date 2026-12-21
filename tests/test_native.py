@@ -128,3 +128,9 @@ class Native(unittest.TestCase):
         hit = n.search("poster color", limit=1, **S)["results"][0]
         self.assertEqual(hit["memory"], "poster color black")
         self.assertGreater(hit["score"], 0)
+        from cma import OpenCMAMemory
+
+        with OpenCMAMemory(
+            engine="langgraph/cma", providers={"langgraph": {"client": store}}, **S
+        ) as m:
+            self.assertIn("black", m.search("poster color", limit=1)["context"])

@@ -14,7 +14,7 @@ dependencies = ["PyStemmer==3.2.1"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-cma = ["ranker.json", "map.html"]
+cma = ["ranker.json", "map.html","router.html"]
 
 [project.optional-dependencies]
 router = ["httpx>=0.27,<1"]

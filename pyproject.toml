@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "context-map-agent"
-version = "0.15.10"
+version = "0.17.33"
 description = "Budget-aware evidence selection for conversational question answering"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,3 +12,6 @@ dependencies = ["PyStemmer==3.2.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+cma = ["ranker.json"]

@@ -23,7 +23,17 @@ def doc(n=1):
 
 def commit(m, raw, summary, **options):
     return import_pmm(
-        m, raw, **(dict(SOURCE, bank="alpha", review_id=summary["review_id"]) | options)
+        m,
+        raw,
+        **(
+            dict(
+                SOURCE,
+                bank="alpha",
+                accept_flatten=True,
+                review_id=summary["review_id"],
+            )
+            | options
+        ),
     )
 
 
@@ -88,6 +98,9 @@ class Portable(unittest.TestCase):
         raw = json.dumps(doc())
         with Memory(":memory:") as m:
             r = preview_pmm(m, raw, **SOURCE)
+            for flag in (False, 1, "true"):
+                with self.assertRaises(PermissionError):
+                    commit(m, raw, r, accept_flatten=flag)
             for key in ("user_id", "thread_id", "instance", "bank"):
                 with self.assertRaises((ValueError, PermissionError)):
                     commit(m, raw, r, **{key: "edited"})
@@ -196,7 +209,15 @@ class StudioPermissions(unittest.TestCase):
                 self.assertEqual(preview.status_code, 200)
                 self.assertNotIn("Atlas", preview.text)
                 apply = dict(
-                    payload, bank="alpha", review_id=preview.json()["review_id"]
+                    payload,
+                    bank="alpha",
+                    accept_flatten=True,
+                    review_id=preview.json()["review_id"],
+                )
+                unapproved = dict(apply)
+                del unapproved["accept_flatten"]
+                self.assertEqual(
+                    api.post(path + "apply", json=unapproved).status_code, 403
                 )
                 s.configure("otter", {})
                 self.assertEqual(api.post(path + "apply", json=apply).status_code, 403)

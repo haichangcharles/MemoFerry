@@ -36,7 +36,12 @@ def main(repo):
         def run():
             plan = preview_pmm(m, raw, **options)
             return import_pmm(
-                m, raw, **options, bank="alpha", review_id=plan["review_id"]
+                m,
+                raw,
+                **options,
+                bank="alpha",
+                accept_flatten=True,
+                review_id=plan["review_id"],
             )["imported"]
 
         assert (run(), run()) == (501, 0)

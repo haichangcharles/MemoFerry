@@ -50,7 +50,8 @@ dialog::backdrop{background:#112b3170}
 #settings .row label{display:flex;align-items:center;gap:8px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
 #pmm{margin-top:14px;border-top:1px solid var(--edge);padding-top:14px}
 #pmm form{display:grid;gap:10px;margin-top:10px}
-#pmm input{margin-top:5px}#pmm small,#report{display:block;overflow-wrap:anywhere}
+#approveScope{display:flex;align-items:flex-start;gap:9px;margin:10px 0 14px}
+#approveScope input{flex:none}#pmm input{margin-top:5px}#pmm small,#report{display:block;overflow-wrap:anywhere}
 #report{padding:12px;background:#eef6f2;border-radius:10px;white-space:pre-wrap;margin:12px 0;font-size:14px}
 #report.bad{color:#842b22;background:#fff2ef}
 #transfer{margin-top:15px}#transfer p{margin:12px 0;font-size:14px}#load{margin-top:12px}#load input{margin-bottom:12px}
@@ -90,7 +91,8 @@ dialog::backdrop{background:#112b3170}
 <button>预览导入</button>
 </form>
 <div id="report" role="status" hidden></div>
-<button id="applyPmm" class="primary" hidden>确认导入当前线程</button>
+<label id="approveScope" hidden><input id="acceptScope" type="checkbox">我已核对来源文件，确认其中所有记录均可合并到当前线程。</label>
+<button disabled id="applyPmm" class="primary" hidden>确认导入当前线程</button>
 <form id="outgoing">
 <label>导出到哪个 OpenMem 记忆库<input required maxlength="512" id="bank" placeholder="填写目标 bank 名称" autocomplete="off"></label>
 <button>导出当前可迁移的文本</button>
@@ -138,6 +140,7 @@ function clearOutput(){
 let review=null
 function discardReview(){
  review=null
+ $('approveScope').hidden=true;$('acceptScope').checked=false;$('applyPmm').disabled=true
  $('report').hidden=true;$('report').textContent='';$('applyPmm').hidden=true
 }
 function resetPmm(){
@@ -360,18 +363,20 @@ $('inspect').onsubmit=e=>{
     '文件 '+p.records+' 条 · 新增 '+p.new+' · 已存在 '+p.unchanged+' · 文件重复 '+p.duplicates+' · 冲突 '+p.conflicts,
     '含来源元数据 '+p.metadata_rows+' 条。仅保留文本和来源标识，无法核实上游是否完整导出。'
    ]
+   lines.push(p.provider==='mem0'?'Mem0 同一用户的多个 run_id 可能已混在一个文件中。原线程无法恢复。':'此文件无法证明原线程归属，导入会把记录放进同一个线程。')
    if(p.upstream_note)lines.push('上游标注了额外说明，请先核对原文件。')
    if(p.conflicts)lines.push('同一来源 ID 已变更或受保护，已阻止整批写入。')
    $('report').textContent=lines.join('\n');$('report').className=p.conflicts?'bad':'';$('report').hidden=false
    if(!p.conflicts&&p.new){
-    review={raw,instance,bank:p.bank,review_id:p.review_id};$('applyPmm').hidden=false
+    review={raw,instance,bank:p.bank,review_id:p.review_id};$('approveScope').hidden=false;$('applyPmm').hidden=false
    }
   }
  })
 }
+$('acceptScope').onchange=()=>{$('applyPmm').disabled=!review||!$('acceptScope').checked}
 $('applyPmm').onclick=()=>{
- if(!review||pending)return
- const approved=review;discardReview()
+ if(!review||pending||!$('acceptScope').checked)return
+ const approved={...review,accept_flatten:true};discardReview()
  run(async()=>{
   const r=await api('/studio/pmm/apply',approved)
   return ()=>{clearOutput();$('manifest').value='';notice('已导入 '+r.imported+' 条文本，来源文件保留。')}
@@ -385,7 +390,7 @@ $('outgoing').onsubmit=e=>{
   return ()=>{
    const x=data.excluded
    if(!data.records){notice('当前没有可导出的文本。',true);return}
-   if(!confirm('导出 '+data.records+' 条到本地文件，目标库为 '+bank+'。排除受限记录 '+x.restricted+'、关联记录 '+x.linked+'、其他角色 '+x.role+'、带额外元数据的记录 '+x.metadata+'。另有 '+data.omitted_revisions+' 个历史版本不导出。'))return
+   if(!confirm('OpenMem 导入器可能把文本转成用户消息并去掉首尾空白。导出 '+data.records+' 条到本地文件，目标库为 '+bank+'。排除受限记录 '+x.restricted+'、关联记录 '+x.linked+'、其他角色 '+x.role+'、带额外元数据的记录 '+x.metadata+'。另有 '+data.omitted_revisions+' 个历史版本不导出。'))return
    const a=el('a',''),url=URL.createObjectURL(new Blob([data.archive],{type:'application/json'}))
    a.href=url;a.download='memory-pmm.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
    notice('已导出 '+data.records+' 条文本。请保管好文件。')

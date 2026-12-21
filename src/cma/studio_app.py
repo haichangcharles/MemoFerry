@@ -24,6 +24,7 @@ class PMMRequest(BaseModel):
     raw: str | None = Field(None, max_length=32 * 1024 * 1024)
     instance: str | None = Field(None, min_length=1, max_length=512)
     bank: str | None = Field(None, min_length=1, max_length=512)
+    accept_flatten: bool | None = None
     review_id: str | None = Field(None, min_length=64, max_length=64)
 
 
@@ -89,7 +90,7 @@ def create_studio(studio, admin_token, *, client_token=None):
             return studio.pmm(action, **body.model_dump(exclude_none=True))
         except PermissionError:
             raise HTTPException(
-                403, "请切换到本地 CMA，并确认文件只包含一个授权来源。"
+                403, "请切换到本地 CMA，核对来源并确认所有记录均可合并至当前线程。"
             ) from None
         except (ValueError, TypeError, RecursionError):
             raise HTTPException(

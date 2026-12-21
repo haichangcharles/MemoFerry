@@ -160,6 +160,7 @@ def _records(raw, instance):
         metadata_rows=metadata,
         upstream_note=note,
         source_coverage="unknown",
+        original_threads="unverified",
     )
     return items, info
 
@@ -221,10 +222,22 @@ def preview_pmm(memory, raw, *, user_id, thread_id="default", instance):
         return _plan(db, scope, items, info, raw)[0]
 
 
-def import_pmm(memory, raw, *, user_id, thread_id="default", instance, bank, review_id):
+def import_pmm(
+    memory,
+    raw,
+    *,
+    user_id,
+    thread_id="default",
+    instance,
+    bank,
+    review_id,
+    accept_flatten=False,
+):
     """Apply an approved snapshot in one transaction, including revalidation."""
     scope = _target(memory, user_id, thread_id)
     items, info = _records(raw, instance)
+    if accept_flatten is not True:
+        raise PermissionError("Confirm that all notes may be combined into one thread")
     if _label(bank) != info["bank"]:
         raise PermissionError("Unexpected bank")
     with memory._store.transaction(True) as db:

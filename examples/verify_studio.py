@@ -23,7 +23,17 @@ def exercise(page, url, token, services, agmem=False):
     assert page.evaluate("localStorage.length+sessionStorage.length") == 0
     if not services:
         expect(page.locator("#healthTitle")).to_contain_text("重复 Hook 1")
+        page.click("#healthTitle")
+        for label, count in [("移除 1 个", 0), ("撤销修复", 1), ("移除 1 个", 0)]:
+            page.once("dialog", lambda d: d.accept())
+            page.locator("#healthBody button").filter(has_text=label).click()
+            expect(page.locator("#healthTitle")).to_contain_text(
+                "重复 Hook " + str(count)
+            )
+        page.click("#rescan")
+        expect(page.locator("#notice")).to_contain_text("诊断已更新")
         assert "PRIVATE-FIXTURE" not in page.content()
+        page.click("#healthTitle")
     page.select_option("#goal", "local")
     expect(page.locator("#grid article")).to_have_count(2)
     page.select_option("#goal", "service")

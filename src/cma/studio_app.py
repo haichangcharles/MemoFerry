@@ -28,6 +28,12 @@ class PMMRequest(BaseModel):
     review_id: str | None = Field(None, min_length=64, max_length=64)
 
 
+class Repair(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    file: str | None = Field(None, max_length=64)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+
+
 class StudioRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=127)
@@ -96,6 +102,15 @@ def create_studio(studio, admin_token, *, client_token=None):
             raise HTTPException(
                 422,
                 "请核对单库 PMM v1、稳定 ID 和元数据。文件或目标记录变化后请重新预览。",
+            ) from None
+
+    @app.post("/studio/doctor/{action}", dependencies=[Depends(admin)])
+    def doctor(action: str, body: Repair):
+        try:
+            return studio.diagnose(action, **body.model_dump())
+        except (ValueError, OSError, RecursionError):
+            raise HTTPException(
+                409, "配置已变化、无法安全写入或撤销已过期。请重新检查。"
             ) from None
 
     @app.post("/studio/{action}", dependencies=[Depends(admin)])

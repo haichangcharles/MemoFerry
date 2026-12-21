@@ -55,6 +55,13 @@ dialog::backdrop{background:#112b3170}
 #report{padding:12px;background:#eef6f2;border-radius:10px;white-space:pre-wrap;margin:12px 0;font-size:14px}
 #report.bad{color:#842b22;background:#fff2ef}
 #transfer{margin-top:15px}#transfer p{margin:12px 0;font-size:14px}#load{margin-top:12px}#load input{margin-bottom:12px}
+.tool{padding:15px 19px;margin-top:14px;background:white;border:1px solid var(--edge);border-radius:14px;overflow-wrap:anywhere}
+.tool>summary{color:var(--ink);font-weight:650;font-size:15px}
+.tool .row,.tool p,.tool label,.tool select,.tool input:not([type=checkbox]){margin-block:9px}
+.tool small{display:block}
+.tool button{font-size:14px;padding:7px 12px}
+#healthBody p{font-size:14px}
+.warn{color:#8c4513}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
 </style>
@@ -99,6 +106,9 @@ dialog::backdrop{background:#112b3170}
 <small>仅生成本地文件。任何远端写入都需要单独操作。</small>
 </form></details></details>
 </section>
+<details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
+<div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
+<div id="healthBody"></div></details>
 <div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
 <div id="choice">
 <select id="goal" aria-label="按接入需求筛选">
@@ -109,7 +119,6 @@ dialog::backdrop{background:#112b3170}
 <option value="connected">已连接</option>
 </select><small id="guide"></small>
 </div>
-<details id="health" hidden><summary id="healthTitle"></summary><p id="healthBody"></p></details>
 <div id="grid"></div>
 <small>连接时会发送一条固定测试查询。切换引擎只改变请求去向，不会搬移历史记忆。</small>
 </div></div></main>
@@ -212,16 +221,43 @@ function rate(helpful){
 }
 $('yes').onclick=()=>rate(true)
 $('no').onclick=()=>rate(false)
+function doctorPanel(data){
+ const audit=data.project_check,h=data.health,box=$('healthBody')
+ box.replaceChildren()
+ const count=obj=>Object.values(obj).reduce((a,b)=>a+b,0)
+ $('healthTitle').textContent='Memory Doctor · 重复提交 '+count(h.repeats)+(audit?' · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified:'')
+ const note=(t,warning=false)=>box.append(el('p',t,warning?'warn':''))
+ note('工作台本次运行 · 同库 60 秒内相同文本被多次接受才计重复提交。原生与混合共用一份存储。')
+ for(const [name,n] of Object.entries(h.repeats))note(name+' · 重复提交 '+n+' 次。请核对写入回执和自动 Hook，后端可能已去重。',true)
+ for(const [name,n] of Object.entries(h.uncertain))note(name+' · 写入未确认 '+n+' 次。重试前先到原库检查。',true)
+ for(const [name,n] of Object.entries(h.failures))note(name+' · 请求失败 '+n+' 次。请检查服务地址和授权。',true)
+ for(const name of [...h.retained,...h.detached])note(name+' · 未连接，仍有本地数据。需要时可重连。')
+ if(data.reconnect.length)note('请重新授权 · '+data.reconnect.join('、'),true)
+ if(data.conflicts.length)note('桥接名称冲突或版本无效 · '+data.conflicts.join('、'),true)
+ if(!audit){note('检查项目 Hook 和 MCP 配置时，请在启动命令中指定 --project 项目目录。');return}
+ note('项目配置 · '+audit.overlapping_events+' 个事件包含多个记忆动作。不同客户端共用 MCP 地址可能符合预期，请先核对。')
+ if(!audit.files.length)note('未找到受支持的配置文件。')
+ for(const f of audit.files){
+  const row=el('div','','row')
+  row.append(el('small',f.file+' · '+(f.status==='observed'?f.hooks+' 个 Hook，'+f.servers+' 个 MCP':'无法核验，请检查文件')))
+  if(f.undo_id)row.append(button('撤销修复',()=>repair('undo',f.file,f.undo_id)))
+  else if(f.repair)row.append(button('移除 '+f.repair.remove+' 个完全重复的 Hook',()=>repair('fix',f.file,f.repair.review_id)))
+  box.append(row)
+ }
+}
+function repair(action,file,review_id){
+ if(action!=='scan'&&!confirm(file+'\n'+(action==='fix'?'仅移除同组内配置完全相同的记忆命令，保留第一条。JSON 排版会更新。可在本次服务运行期间撤销。':'恢复此次修复前的完整文件？')))return
+ run(async()=>{
+  const data=await api('/studio/doctor/'+action,{file,review_id})
+  return ()=>{doctorPanel(data);notice(action==='scan'?'诊断已更新':action==='fix'?'已修复，请让客户端重新加载配置。':'已恢复原配置。')}
+ })
+}
+$('rescan').onclick=()=>repair('scan')
 function show(data){
  state=data;clearOutput();$('smart').checked=false;$('learning').hidden=!data.auto_search;scores(data)
  $('workspace').hidden=false;$('login').hidden=true;$('logout').hidden=false
  $('identity').textContent=data.user+' / '+data.thread
- const audit=data.project_check
- $('health').hidden=!audit
- if(audit){
-  $('healthTitle').textContent='项目只读检查 · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified
-  $('healthBody').textContent='启动时发现 '+audit.overlapping_events+' 个事件配置了多个记忆动作。请核对写入来源。配置重叠仅提示风险，不能证明重复执行。'+audit.files.map(f=>f.file+' '+(f.status==='observed'?f.hooks+' Hook / '+f.servers+' MCP':'未核验')).join(' · ')
- }
+ doctorPanel(data)
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
  const cur=data.cards.find(c=>c.name===selected)
  $('current').textContent=cur?.title||'选择一个引擎'
@@ -335,7 +371,10 @@ $('write').onsubmit=e=>{
  e.preventDefault()
  run(async()=>{
   const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
-  return ()=>{clearOutput();$('text').value='';$('save').open=false;notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
+  const info=await api('/studio').catch(()=>null)
+  return ()=>{if(info)doctorPanel(info);clearOutput();$('text').value='';$('save').open=false
+   if(r.routing.repeated_submission){$('health').open=true;notice(r.routing.engine+' 已接受相同文本，检查 Memory Doctor 后再提交。',true);return}
+   notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
  })
 }
 $('download').onclick=()=>run(async()=>{

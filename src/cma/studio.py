@@ -119,9 +119,10 @@ class Studio(BoundRouter):
         allowed_hosts=(),
         project=None,
     ):
-        from .doctor import inspect_project
+        from .doctor import Doctor
 
-        self._project_check = inspect_project(project) if project is not None else None
+        self._doctor = Doctor(project)
+        self._project_check = self._doctor.scan()
         self._guard = RLock()
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -596,6 +597,15 @@ class Studio(BoundRouter):
                 return {"facts": len(data["results"])}
             return restore_workspace(store, raw, grants=[Access(user, (thread,), True)])
 
+    def diagnose(self, action="scan", *, file=None, review_id=None):
+        with self._guard:
+            if self._closed:
+                raise ValueError("Closed studio")
+            if action != "scan":
+                self._doctor.change(action, file, review_id)
+            self._project_check = self._doctor.scan()
+            return self.state()
+
     def state(self):
         with self._guard:
             return dict(
@@ -608,6 +618,7 @@ class Studio(BoundRouter):
                 reconnect=list(self._warnings),
                 conflicts=list(self._conflicts),
                 project_check=self._project_check,
+                health=self._doctor.report(self),
                 ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],
@@ -626,7 +637,17 @@ class Studio(BoundRouter):
         with self._guard:
             if self._closed:
                 raise RuntimeError("Closed studio")
-            return super()._run(*args, **kwargs)
+            if args[0] != "add":
+                return super()._run(*args, **kwargs)
+            key = self._resolve(args[2], "add")
+            try:
+                result = super()._run(*args, **kwargs)
+            except Exception:
+                self._doctor.unconfirmed[key] += 1
+                raise
+            if self._doctor.record(key, args[1]):
+                result["routing"]["repeated_submission"] = True
+            return result
 
     def close(self):
         with self._guard:

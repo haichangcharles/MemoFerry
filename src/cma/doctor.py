@@ -1,4 +1,4 @@
-"""Read-only hints from operator-selected project files. Never execute client tools."""
+"""Local diagnostics and explicitly approved, reversible duplicate hook cleanup."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _FILES = (
 )
 _NAMES = re.compile(
     r"memory|mem0|openmem|opencma|everos|evermem|hindsight|memcog|agmem|memfork|cognee",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -111,6 +111,10 @@ def inspect_project(project):
         files.append(
             dict(file=rel, status="observed", servers=len(endpoints), hooks=len(events))
         )
+    for item in files:
+        repair = _actions(project, item["file"])
+        if repair:
+            item["repair"] = repair
     return dict(
         files=files,
         repeated_servers=sum(n - 1 for n in servers.values()),
@@ -141,3 +145,169 @@ def doctor(root, project=None):
         "bridges": entries,
         "project": None if project is None else inspect_project(project),
     }
+
+
+def _unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Ambiguous JSON")
+    return dict(pairs)
+
+
+def _repaired(raw):
+    data = json.loads(raw, object_pairs_hook=_unique)
+    _inspect(data)
+    if data.get("disableAllHooks") is True:
+        return None, 0
+    count = 0
+    for groups in data.get("hooks", {}).values():
+        for group in groups:
+            if "hooks" not in group:
+                continue
+            seen = set()
+            keep = []
+            for action in group["hooks"]:
+                command = action.get("command")
+                if (
+                    action.get("type", "command") == "command"
+                    and isinstance(command, str)
+                    and _NAMES.search(command)
+                ):
+                    sig = _signature(action)
+                    if sig in seen:
+                        count += 1
+                        continue
+                    seen.add(sig)
+                keep.append(action)
+            group["hooks"] = keep
+    if not count:
+        return None, 0
+    return (
+        json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+    ).encode(), count
+
+
+def _config(project, rel):
+    if not project or rel not in (
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+    ):
+        raise ValueError("Not a supported project file")
+    root = Path(project).expanduser()
+    path = root / rel
+    if (
+        root.is_symlink()
+        or path.parent.is_symlink()
+        or path.is_symlink()
+        or not path.is_file()
+    ):
+        raise ValueError("Unsafe path")
+    stat = path.stat()
+    if stat.st_nlink != 1 or stat.st_size > 1024 * 1024:
+        raise ValueError("Expected a single small file")
+    return path, path.read_bytes()
+
+
+def _digest(data):
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def _actions(project, rel):
+    try:
+        _, raw = _config(project, rel)
+        after, count = _repaired(raw)
+        if count and len(after) <= 1024 * 1024:
+            return dict(remove=count, review_id=_digest(raw))
+    except (ValueError, OSError, RecursionError):
+        pass
+    return None
+
+
+class Doctor:
+    """Project fixes are opt-in. Keep the previous bytes only in this process."""
+
+    def __init__(self, project):
+        self.project = (
+            Path(project).expanduser().absolute() if project is not None else None
+        )
+        self.undo = {}
+        self.recent = {}
+        self.repeats = Counter()
+        self.unconfirmed = Counter()
+
+    def scan(self):
+        if self.project is None:
+            return None
+        report = inspect_project(self.project)
+        for item in report["files"]:
+            rel = item["file"]
+            if rel in self.undo:
+                item["undo_id"] = self.undo[rel][0]
+        return report
+
+    def change(self, action, rel, review_id):
+        import os
+        import tempfile
+
+        path, raw = _config(self.project, rel)
+        if _digest(raw) != review_id:
+            raise ValueError("Rescan changed settings")
+        if action == "fix" and rel not in self.undo:
+            new, count = _repaired(raw)
+            if not count or len(new) > 1024 * 1024:
+                raise ValueError("No supported repair")
+        elif action == "undo" and self.undo.get(rel, (None,))[0] == review_id:
+            new = self.undo[rel][1]
+        else:
+            raise ValueError("Unsupported repair")
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            temp = Path(tmp) / "settings"
+            temp.write_bytes(new)
+            temp.chmod(path.stat().st_mode & 0o777)
+            if _config(self.project, rel)[1] != raw:
+                raise ValueError("Settings changed")
+            os.replace(temp, path)
+        if action == "fix":
+            self.undo[rel] = (_digest(new), raw)
+        else:
+            self.undo.pop(rel)
+
+    def record(self, route, text):
+        from time import monotonic
+
+        now = monotonic()
+        name = route.partition("/")[0]
+        key = (name, _digest(text.encode()))
+        self.recent = {k: v for k, v in self.recent.items() if now - v <= 60}
+        repeated = key in self.recent
+        if repeated:
+            self.repeats[name] += 1
+        self.recent[key] = now
+        if len(self.recent) > 1024:
+            self.recent.pop(next(iter(self.recent)))
+        return repeated
+
+    def report(self, studio):
+        bridges = doctor(studio.root)["bridges"]
+        return dict(
+            repeats=dict(self.repeats),
+            uncertain=dict(self.unconfirmed),
+            retained=[
+                item["name"]
+                for item in bridges
+                if item.get("retained_scopes") and not item.get("active")
+            ],
+            detached=[
+                name
+                for name, card in studio.packages.items.items()
+                if card.get("database")
+                and name not in studio._profiles
+                and (studio.root / (name + ".sqlite3")).is_file()
+            ],
+            failures={
+                name: stats["failures"]
+                for name, stats in studio.usage().items()
+                if stats["failures"]
+            },
+        )

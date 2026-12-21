@@ -64,6 +64,16 @@ class Transfer(BaseModel):
     delta: bool | None = None
 
 
+class BranchRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    source: str = Field(min_length=1, max_length=128)
+    key: str | None = Field(None, min_length=1, max_length=128)
+    value: str | None = Field(None, min_length=1, max_length=8192)
+    label: str | None = Field(None, min_length=1, max_length=72)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+    decisions: dict[str, str] | None = Field(None, max_length=4096)
+
+
 class StudioRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=127)
@@ -194,6 +204,17 @@ def create_studio(studio, admin_token, *, client_token=None):
         except Exception:
             pass
         raise HTTPException(403, "Handoff unavailable")
+
+    @app.post("/studio/branch/{action}", dependencies=[Depends(admin)])
+    def branch(action: str, body: BranchRequest):
+        from .branches import run
+
+        try:
+            return run(studio, action, **body.model_dump(exclude_none=True))
+        except Exception:
+            raise HTTPException(
+                409, "未提交更改。请重新查看版本，检查记忆键、快照及冲突选择。"
+            ) from None
 
     @app.post("/studio/migrate/{action}", dependencies=[Depends(admin)])
     def migrate(action: str, body: Transfer):

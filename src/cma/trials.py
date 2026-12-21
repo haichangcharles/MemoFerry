@@ -296,20 +296,29 @@ def apply(s, source, target, review_id, selected, query="", approve=False, delta
         copied=len(choices),
         delta=delta,
     )
+
+    def populate(client, path):
+        _populate(client, s._scope, choices)
+        if provider in {"otter", "cma"}:
+            stamp = _digest([s._scope, name, entry["pin"]])
+            entry["initial"] = [
+                _digest([stamp, key, text])
+                for key, text in _facts(client, s._scope, "")[0]
+            ]
+        if plan(s, source, target, query, delta)["review_id"] != review_id:
+            raise ValueError("Changed during staging")
+
+    return publish(s, name, entry, populate)
+
+
+def publish(s, name, entry, populate):
+    """Publish only after the private staged database has passed verification."""
     path = _location(s, name)
     path.mkdir(mode=0o700, parents=True)
     try:
         with ExitStack() as stack:
             client, routes = _open(s, name, entry, stack, create=True)
-            _populate(client, s._scope, choices)
-            if provider in {"otter", "cma"}:
-                stamp = _digest([s._scope, name, entry["pin"]])
-                entry["initial"] = [
-                    _digest([stamp, key, text])
-                    for key, text in _facts(client, s._scope, "")[0]
-                ]
-            if plan(s, source, target, query, delta)["review_id"] != review_id:
-                raise ValueError("Changed during staging")
+            populate(client, path)
             trials = {**s._trials, name: entry}
             default = next(iter(routes))
             s._save(s._profiles, default, trials=trials)
@@ -333,6 +342,7 @@ def history(s):
         out.append(
             dict(
                 name=name,
+                label=t.get("label"),
                 target=t["target"],
                 source=source,
                 created=t["created"],

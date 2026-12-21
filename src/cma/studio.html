@@ -73,6 +73,7 @@ dialog::backdrop{background:#112b3170}
 #route{overflow-wrap:anywhere;max-width:100%}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
+#pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}#pairs article,#versions{overflow-wrap:anywhere}#pairs p,#diffRows p{white-space:pre-wrap}#versions hr{border:0;border-top:1px solid var(--edge);margin:16px 0}
 </style>
 <header><div class="bar"><div class="brand"><span class="logo">◎</span>OpenCMAmemory</div>
 <div id="scope"><span id="identity">本地工作台</span><button class="quiet" id="logout" hidden>锁定</button></div></div></header>
@@ -132,6 +133,34 @@ dialog::backdrop{background:#112b3170}
 </div>
 </div>
 <div id="past"></div>
+</details>
+<details class="tool" id="versions"><summary>版本、分支与合并</summary>
+<p id="versionHelp"></p>
+<div id="branchTools">
+<div class="row"><button id="listFacts">查看当前版本</button><small id="factCount"></small></div>
+<div id="factTools" hidden>
+<div id="factRows" class="factList"></div>
+<form id="keyed">
+<label>记忆键<input required id="slot" maxlength="128" placeholder="例如 poster.color"></label>
+<label>当前值<input required id="slotValue" maxlength="8192" placeholder="例如 黑色"></label>
+<button>保存新版本</button></form>
+<hr>
+<label>新副本名称<input id="branchName" maxlength="72" placeholder="例如 黑色方案"></label>
+<small>分叉时保存当前线程的完整快照，包括旧版本。恢复和合并都生成独立副本，保留原库。</small>
+<div class="row"><button id="fork">保存快照并分叉</button><button id="recover">从分叉点恢复</button><button id="compareBase">与来源比较</button></div>
+<div id="mergePanel" hidden>
+<p id="diffTitle"></p><div id="diffRows" class="factList"></div>
+<button id="merge" class="primary">合并到新副本</button></div>
+</div></div>
+<div id="branchList"></div>
+</details>
+<details class="tool" id="playground"><summary>引擎对比</summary>
+<form id="compareForm">
+<label>第一条路线<select id="left"></select></label>
+<label>第二条路线<select id="right"></select></label>
+<label>共同问题<input id="sameQuery" required maxlength="8192"></label>
+<small>分别调用两次检索。外部服务可能收费，请确认两个引擎均可接收此问题。不会切换默认引擎。</small>
+<button id="compareNow">并排检索</button></form><div id="pairs"></div>
 </details>
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
@@ -206,6 +235,7 @@ function resetPmm(){
  discardReview();$('inspect').reset();$('outgoing').reset();$('pmm').open=false
 }
 function lock(){
+ resetVersions()
  resetPmm()
  epoch++;secret='';state=null;editing='';pending=false;$('workspace').inert=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
@@ -276,7 +306,7 @@ function rate(helpful){
 $('yes').onclick=()=>rate(true)
 $('no').onclick=()=>rate(false)
 let migration=null,returnMode=false
-const trialName=t=>t.target+' 副本 · '+t.name.slice(6,12)
+const trialName=t=>t.label?t.label+' · '+t.name.slice(6,12):t.target+' 副本 · '+t.name.slice(6,12)
 function display(route){
  if(!route)return '未选择'
  const t=state.trials.find(x=>route.startsWith(x.name+'/'))
@@ -295,6 +325,108 @@ function moveScope(){
  $('subset').required=required
  $('subset').placeholder=required?'必填，例如 Atlas':'留空读取列表，超过 64 条请限定检索范围'
  $('boundary').textContent=(required?'有引擎仅支持检索。':'')+'填写查询会在两个库各取最多 64 条匹配记录。确认时会重新读取，远端引擎可能收费。'
+}
+let inspected=null,mergePlan=null
+function resetVersions(){
+ inspected=null;mergePlan=null
+ for(const id of ['branchList','versionHelp','factRows','factCount','diffTitle','diffRows','left','right','pairs'])$(id).replaceChildren()
+ for(const id of ['branchName','slot','slotValue','sameQuery'])$(id).value=''
+ $('factTools').hidden=true;$('mergePanel').hidden=true
+}
+function versionsPanel(){
+ resetVersions()
+ const local=state.default?.endsWith('/local')
+ $('branchTools').hidden=!local
+ $('versionHelp').textContent=local?'当前工作区 · '+display(state.default):'请切到本地 CMA 库，或先将外部事实迁移到 CMA 副本。'
+ const branches=state.trials.filter(t=>t.label)
+ const onBranch=branches.some(t=>t.route===state.default)
+ $('recover').hidden=$('compareBase').hidden=!onBranch
+ for(const t of branches){
+  const row=el('div','','row')
+  row.append(el('small',trialName(t)+' · 源自 '+display(t.source)))
+  if(t.route!==state.default&&t.available)row.append(button('打开分支',()=>choose(t.route)))
+  else row.append(el('small',t.available?'当前':'暂不可用','pill'))
+  $('branchList').append(row)
+ }
+ const routes=Object.keys(state.engines).filter(k=>state.engines[k].operations.includes('search'))
+ for(const id of ['left','right'])for(const route of routes){
+  const o=el('option',display(route));o.value=route;$(id).append(o)
+ }
+ if(routes.includes(state.default))$('left').value=state.default
+ $('right').value=routes.find(k=>k!==$('left').value)||''
+ $('compareNow').disabled=routes.length<2
+ $('compareNow').textContent=routes.length<2?'请再连接一个引擎或创建分支':'并排检索'
+}
+function branchCall(action,body={}){
+ return api('/studio/branch/'+action,{source:state.default,...body})
+}
+function renderFacts(data){
+ inspected=data;mergePlan=null;$('mergePanel').hidden=true;$('diffRows').replaceChildren()
+ $('factTools').hidden=false;$('factRows').replaceChildren()
+ $('factCount').textContent=data.revisions+' 个历史版本 · '+data.facts.length+' 个可编辑键 · '+data.protected+' 个受保护键'
+ $('slot').value='';$('slotValue').value=''
+ for(const f of data.facts){
+  const row=el('div','','row')
+  row.append(el('small',f.key+' · v'+f.revision+'　'+f.value),button('编辑',()=>{$('slot').value=f.key;$('slotValue').value=f.value;$('slotValue').focus()}))
+  $('factRows').append(row)
+ }
+}
+$('listFacts').onclick=()=>run(async()=>{const data=await branchCall('inspect');return ()=>renderFacts(data)})
+$('keyed').onsubmit=e=>{
+ e.preventDefault()
+ const key=$('slot').value.trim(),value=$('slotValue').value
+ if(inspected.facts.some(f=>f.key===key)&&!confirm('为 '+key+' 保存新版本？已订阅此键的 Agent 将能读取新值。'))return
+ run(async()=>{const data=await branchCall('edit',{key,value,review_id:inspected.review_id})
+  return ()=>{renderFacts(data);clearOutput();notice('已保存当前值。')}})
+}
+function publishVersion(action,more={}){
+ const label=$('branchName').value.trim()
+ if(!label){$('branchName').focus();return notice('请输入新副本名称。',true)}
+ run(async()=>{const data=await branchCall(action,{label,review_id:inspected.review_id,...more})
+  return ()=>{show(data);notice('已打开 '+label+'，原库已保留。')}})
+}
+$('fork').onclick=()=>publishVersion('fork')
+$('recover').onclick=()=>publishVersion('restore')
+$('compareBase').onclick=()=>run(async()=>{
+ const data=await branchCall('diff')
+ return ()=>{
+  mergePlan=data;$('mergePanel').hidden=false
+  $('diffTitle').textContent='以 '+display(data.parent)+' 的当前快照为底。仅应用所选键的最新值。受保护键及分支上 '+data.unkeyed+' 条无键记录不参与合并。'
+  $('diffRows').replaceChildren()
+  for(const r of data.rows){
+   const box=el('article','')
+   box.append(el('strong',r.key+' · '+({conflict:'两边都已修改',branch:'分支修改',parent:'仅来源修改',same:'当前值一致',protected:'受保护或已删除'})[r.kind]))
+   if(r.kind!=='protected')for(const [field,title] of [['base','分叉点'],['parent','来源'],['branch','分支']])box.append(el('p',title+'　'+(r[field]??'未设置')))
+   if(['branch','conflict'].includes(r.kind)){
+    const pick=el('select','');pick.dataset.key=r.key;pick.setAttribute('aria-label',r.key)
+    for(const [v,title] of [['','请选择'],['parent','保留来源'],['branch','采用分支']]){const option=el('option',title);option.value=v;pick.append(option)}
+    if(r.kind==='branch')pick.value='branch'
+    box.append(pick)
+   }
+   $('diffRows').append(box)
+  }
+  if(!data.rows.length)$('diffRows').append(el('p','没有可比较的键值变化。'))
+  const sync=()=>{const picks=[...$('diffRows').querySelectorAll('select')];$('merge').disabled=picks.some(p=>!p.value)||!picks.some(p=>p.value==='branch')}
+  $('diffRows').onchange=sync;sync()
+ }
+})
+$('merge').onclick=()=>publishVersion('merge',{review_id:mergePlan.review_id,decisions:Object.fromEntries([...$('diffRows').querySelectorAll('select')].map(p=>[p.dataset.key,p.value]))})
+$('compareForm').onsubmit=e=>{
+ e.preventDefault()
+ const routes=[$('left').value,$('right').value],query=$('sameQuery').value
+ $('pairs').replaceChildren()
+ if(routes[0]===routes[1])return notice('请选择两条不同路线。',true)
+ run(async()=>{
+  const hits=await Promise.allSettled(routes.map(engine=>api('/v1/search',{engine,query})))
+  return ()=>hits.forEach((h,i)=>{
+   const box=el('article','');box.append(el('strong',display(routes[i])))
+   if(h.status==='fulfilled'){
+    const v=h.value;box.append(el('p',v.results.length+' 条 · '+v.routing.attempts.at(-1).elapsed_ms+' ms'))
+    box.append(el('p',v.context||v.results.map(r=>r.memory).join('\n')||'无匹配'))
+   }else box.append(el('p','检索失败，请检查此引擎。','warn'))
+   $('pairs').append(box)
+  })
+ })
 }
 function historyPanel(){
  const src=state.default, name=src?.split('/')[0]
@@ -521,7 +653,7 @@ function show(data){
  const cur=data.cards.find(c=>c.name===selected)
  const trial=data.trials.find(t=>t.name===selected),local=active?.endsWith('/local')
  $('current').textContent=trial?trialName(trial):cur?.title||'选择一个引擎'
- historyPanel();sharePanel()
+ historyPanel();sharePanel();versionsPanel()
  $('route').textContent=active||'未选择'
  $('hybrid').hidden=!active||local
  $('hybrid').setAttribute('aria-pressed',String(!!mixed))

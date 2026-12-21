@@ -333,3 +333,49 @@ class Workspace(unittest.TestCase):
             self.assertEqual(s.choose_project()["project_check"]["repeated_hooks"], 2)
             with self.assertRaises(ValueError):
                 s.choose_project()
+
+    def test_ticket_contention(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        self.s.add("One recipient")
+        ticket = self.offer()
+        gate = Barrier(8)
+
+        def claim(_):
+            gate.wait(timeout=15)
+            try:
+                return self.s.handoff("claim", agent="Codex", token=ticket)
+            except PermissionError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            got = [r for r in pool.map(claim, range(8)) if r is not None]
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]["results"][0]["memory"], "One recipient")
+
+    def test_two_windows_publish_once(self):
+        import os
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        if os.name != "posix":
+            self.skipTest("Configuration lock uses flock")
+        request = self.approve(**self.seed())
+        other = self.new()
+        gate = Barrier(2)
+
+        def publish(s):
+            gate.wait(timeout=15)
+            try:
+                return s.migrate("apply", **request)
+            except ValueError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            published = [v for v in pool.map(publish, (self.s, other)) if v is not None]
+        self.assertEqual(len(published), 1)
+        self.assertEqual(len(list(self.s.root.glob("trials/*/trial-*"))), 1)
+        resumed = self.new()
+        self.assertEqual(resumed.state()["default"], published[0]["default"])
+        self.assertEqual(len(resumed.get_all()["results"]), 2)

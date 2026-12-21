@@ -210,7 +210,8 @@ def exercise_pmm(page):
     )
 
 
-def main(exercise=exercise, *, with_python=False):
+def main(scenario=None, *, with_python=False):
+    scenario = scenario or exercise
     p = argparse.ArgumentParser()
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--browser")
@@ -293,9 +294,9 @@ def main(exercise=exercise, *, with_python=False):
                     page.on("pageerror", lambda e: print("Page error", e))
                     try:
                         options = {"python": args.python} if with_python else {}
-                        exercise(
-                            page, url, token, services, agmem=args.agmem, **options
-                        )
+                        if args.agmem:
+                            options["agmem"] = True
+                        scenario(page, url, token, services, **options)
                     except Exception:
                         if not page.is_closed():
                             print(

@@ -78,3 +78,8 @@ python -m unittest discover -s tests -p test_workspace.py
 python examples/verify_workspace.py --python .venv-studio/bin/python
 python examples/verify_studio.py --python .venv-studio/bin/python
 ```
+
+### 并发与测试入口复核
+
+- Linux 下对 10 份一次性凭证各发起 8 个并发领取请求。共 10 次成功，70 次拒绝。另用两个独立工作台实例同时提交相同预览，重启后只发布了一个副本。两种情况已加入自动化测试。
+- 复核初版安装日志时发现，旧版表单与写入脚本对全局回调的替换失效，可能误跑默认场景。现已直接传入场景函数，写入验证也改为检查 Studio 实际提交接口。验收时应在表单脚本日志中看到 http/native 与 http/cma 的回执，在外部写入脚本中分别检查三个来源的写入和两种读取回执。

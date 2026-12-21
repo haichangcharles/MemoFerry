@@ -43,7 +43,7 @@ def fresh(page, url, token, services):
         start = time.monotonic()
         print(name, "writing", flush=True)
         with page.expect_response(
-            lambda r: r.url.endswith("/v1/memories"), timeout=1300000
+            lambda r: r.url.endswith("/studio/submit"), timeout=1300000
         ) as result:
             page.locator("#write button").click()
         r = result.value
@@ -84,5 +84,4 @@ if __name__ == "__main__":
     if "--user" in sys.argv or any(x.startswith("--user=") for x in sys.argv):
         raise SystemExit("Test uses a new random user")
     sys.argv.extend(["--user", "operator-" + uuid4().hex])
-    verify_studio.exercise = fresh
-    verify_studio.main()
+    verify_studio.main(fresh)

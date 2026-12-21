@@ -86,7 +86,6 @@ if __name__ == "__main__":
         api_url = f"http://127.0.0.1:{server.server_port}/find"
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            verify_studio.exercise = exercise
-            verify_studio.main()
+            verify_studio.main(exercise)
         finally:
             server.shutdown()

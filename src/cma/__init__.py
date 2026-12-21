@@ -13,6 +13,8 @@ from .engines import (
 )
 from .federation import external_retriever
 from .hub import OpenCMAMemory
+from .interchange import FactPage, TransferInterrupted, export_facts
+from .market import Marketplace
 from .memory import MemoryView, project_memory
 from .native import mem0_retriever, open_engine
 from .pipeline import Projection, Turn, project
@@ -35,12 +37,16 @@ from .readers import (
     ReadResult,
     load_reader,
 )
-from .remote import RouterClient
+from .remote import RemoteProvider, RouterClient
 from .router import ROUTER_API, MemoryRouter, ProviderUnavailable, Route
 from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "Marketplace",
+    "FactPage",
+    "TransferInterrupted",
+    "export_facts",
     "OpenCMAMemory",
     "PROVIDER_API",
     "ProviderSpec",
@@ -51,6 +57,7 @@ __all__ = [
     "ROUTER_API",
     "MemoryRouter",
     "RouterClient",
+    "RemoteProvider",
     "Route",
     "ProviderUnavailable",
     "external_retriever",

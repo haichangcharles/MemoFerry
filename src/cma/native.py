@@ -177,6 +177,12 @@ def open_engine(
             raise
     if hybrid is not None:
         raise ValueError("Hybrid options require /cma")
+    if "remote" in options and base not in BUILTINS:
+        from .remote import RemoteProvider
+
+        if set(options) != {"remote"} or client is not None or pin is not None:
+            raise ValueError("Remote and local settings cannot be combined")
+        return RemoteProvider(base, **options["remote"])
     if base not in BUILTINS:
         reg = registry if registry is not None else ProviderRegistry()
         if client is not None:

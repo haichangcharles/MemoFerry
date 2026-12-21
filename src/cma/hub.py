@@ -58,6 +58,8 @@ class OpenCMAMemory(BoundRouter):
                 native = open_engine(name, registry=registry, **settings)
                 if callable(getattr(native, "close", None)):
                     stack.callback(native.close)
+                if hasattr(native, "validate_scope"):
+                    native.validate_scope(*scope)
                 if name == "cma":
                     routes["cma/local"] = Route(native)
                 else:

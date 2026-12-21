@@ -45,6 +45,10 @@ jobs:
           python examples/verify_engine.py
           python examples/managed_turn.py
           python examples/gateway_demo.py
+          python -m build examples/otter --wheel -o "$RUNNER_TEMP/catalog"
+          python -m venv .venv-consumer
+          .venv-consumer/bin/python -m pip install dist/*.whl 'httpx>=0.27,<1'
+          python examples/verify_provider_network.py "$RUNNER_TEMP"/catalog/*.whl --node --install-into .venv-consumer/bin/python
           python -m playwright install --with-deps chromium --only-shell
           python examples/verify_ui.py
   native:

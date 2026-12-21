@@ -99,8 +99,55 @@ def main(argv=None):
         required=True,
         help="Allow three writes to temporary scopes",
     )
+    publish = subs.add_parser("publish")
+    publish.add_argument("wheel")
+    publish.add_argument("--registry", required=True)
+    for action in ("search", "install"):
+        cmd = subs.add_parser(action)
+        cmd.add_argument("--registry", required=True)
+        cmd.add_argument("--token-env")
+        if action == "install":
+            cmd.add_argument("name")
+            cmd.add_argument("--version", required=True)
+            cmd.add_argument("--sha256", required=True)
+        else:
+            cmd.add_argument("query", nargs="?", default="")
     args = p.parse_args(argv)
-    if args.action == "init":
+    if args.action in {"publish", "search", "install"}:
+        import os
+        from contextlib import ExitStack
+
+        from .market import Marketplace, install_wheel
+
+        with ExitStack() as stack:
+            if "://" in args.registry:
+                if args.action == "publish":
+                    p.error("Publish from a trusted registry directory")
+                from .remote import RouterClient
+
+                registry = stack.enter_context(
+                    RouterClient(
+                        args.registry,
+                        token=os.environ.get(args.token_env or "OPENCMA_TOKEN"),
+                    )
+                )
+                if args.action == "search":
+                    result = registry.marketplace(args.query)
+                else:
+                    info, raw = registry.fetch_wheel(args.sha256)
+            else:
+                registry = Marketplace(args.registry)
+                if args.action == "publish":
+                    result = registry.publish(args.wheel)
+                elif args.action == "search":
+                    result = registry.search(args.query)
+                else:
+                    info, raw = registry.fetch(args.sha256)
+            if args.action == "install":
+                result = install_wheel(
+                    args.name, args.version, args.sha256, info["filename"], raw
+                )
+    elif args.action == "init":
         result = scaffold(args.name, args.directory)
     elif args.action == "check":
         result = check_provider(args.name)

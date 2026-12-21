@@ -2,7 +2,7 @@
 
 import hmac
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -36,7 +36,7 @@ class ListPage(Selection):
     limit: int = Field(default=64, ge=1, le=128)
 
 
-def create_gateway(grants):
+def create_gateway(grants, *, marketplace=None):
     """Bind independent bearer tokens to pre-authorized users, threads and engines."""
     if (
         not isinstance(grants, dict)
@@ -56,10 +56,18 @@ def create_gateway(grants):
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(title="OpenCMAmemory", version="1", docs_url=None, redoc_url=None)
 
-    def grant(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    def grant(
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+        x_opencma_scope: str | None = Header(default=None),
+    ):
         if credentials and credentials.credentials.isascii():
             for token, handle in bound:
                 if hmac.compare_digest(token, credentials.credentials):
+                    if (
+                        x_opencma_scope is not None
+                        and x_opencma_scope != handle.catalog()["binding"]
+                    ):
+                        raise HTTPException(403, "Scope mismatch")
                     return handle
         raise HTTPException(
             401, "Authentication required", headers={"WWW-Authenticate": "Bearer"}
@@ -120,5 +128,24 @@ def create_gateway(grants):
     @app.post("/v1/answer")
     def answer(body: Question, m=Depends(grant)):
         return invoke(m.answer, body)
+
+    if marketplace is not None:
+        from fastapi.responses import Response
+
+        @app.get("/v1/marketplace")
+        def browse(q: str = "", m=Depends(grant)):
+            return {"packages": marketplace.search(q)}
+
+        @app.get("/v1/marketplace/{digest}")
+        def download(digest: str, m=Depends(grant)):
+            try:
+                info, raw = marketplace.fetch(digest)
+            except ValueError:
+                raise HTTPException(404, "No such package") from None
+            return Response(
+                raw,
+                media_type="application/octet-stream",
+                headers={"X-Wheel-Name": info["filename"]},
+            )
 
     return app

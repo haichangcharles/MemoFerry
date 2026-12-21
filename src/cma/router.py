@@ -9,6 +9,7 @@ from time import perf_counter
 from types import MappingProxyType
 from uuid import uuid4
 
+from .backends import namespace
 from .client import Memory, _valid
 from .native import _check_client, _check_limit, _scope
 
@@ -169,7 +170,12 @@ class BoundRouter:
             if not self._write:
                 data["operations"] = [op for op in data["operations"] if op != "add"]
             engines[k] = data
-        return dict(api_version=ROUTER_API, default=self._default, engines=engines)
+        return dict(
+            api_version=ROUTER_API,
+            default=self._default,
+            engines=engines,
+            binding=namespace(*self._scope),
+        )
 
     def usage(self):
         """Per-bound-handle counts. Missing provider token usage stays unknown."""

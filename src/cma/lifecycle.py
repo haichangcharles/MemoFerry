@@ -18,7 +18,8 @@ TABLES = (
 
 
 def activate(db):
-    db.execute("PRAGMA user_version=4")
+    if not getattr(db, "postgres", False):
+        db.execute("PRAGMA user_version=4")
 
 
 def identifier(s):

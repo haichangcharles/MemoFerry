@@ -142,6 +142,12 @@ class Store:
                 self.db.rollback()
                 raise
 
+    @staticmethod
+    def used(db):
+        return db.execute(
+            "SELECT 1 FROM sqlite_sequence WHERE name='versions' AND seq>0"
+        ).fetchone()
+
     def rebuild(self, db):
         db.execute("DROP TABLE IF EXISTS lex")
         try:

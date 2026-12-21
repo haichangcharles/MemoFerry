@@ -55,7 +55,6 @@ class CMARetriever(BaseRetriever):
 
 def hybrid(query, lexical, recent, embeddings, limit):
     """Fuse lexical and vector ranks over pre-authorized, version-filtered rows."""
-    from collections import Counter
 
     from langchain_core.vectorstores import InMemoryVectorStore
 
@@ -63,11 +62,17 @@ def hybrid(query, lexical, recent, embeddings, limit):
         return lexical
     # The index lives for one query. Do not retain a second plaintext memory
     # archive or keep stale vectors when another writer updates the SQLite DB.
-    by_id = {r["mid"]: r for r in [*lexical, *recent]}
     index = InMemoryVectorStore(embeddings)
     index.add_documents([Document(id=r["mid"], page_content=r["body"]) for r in recent])
     matches = index.similarity_search_with_score(query, k=limit)
     dense = [doc.id for doc, score in matches if score > 0]
+    return fuse(lexical, recent, dense, limit)
+
+
+def fuse(lexical, recent, dense, limit):
+    from collections import Counter
+
+    by_id = {r["mid"]: r for r in [*lexical, *recent]}
     score = Counter()
     for ranking in ([r["mid"] for r in lexical], dense):
         for position, mid in enumerate(ranking, 1):

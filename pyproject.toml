@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "context-map-agent"
-version = "0.20.0.dev3"
+version = "0.20.0.dev4"
 description = "Local versioned memory and budget-aware context selection for agents"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,8 @@ where = ["src"]
 cma = ["ranker.json"]
 
 [project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2,<4"]
+vectors = ["sqlite-vec>=0.1.6,<0.2","langchain-core>=1,<2","numpy>=1.26,<3"]
 langchain = ["langchain-core>=1,<2", "numpy>=1.26,<3"]
 openai = ["langchain-openai>=1,<2"]
 ollama = ["langchain-ollama>=1,<2"]

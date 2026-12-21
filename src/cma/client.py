@@ -141,6 +141,7 @@ class Memory(PlanRuntime):
         auto_update=True,
         embeddings=None,
         semantic_window=64,
+        vector_index=None,
         link_replies=True,
     ):
         self._writers = {}
@@ -166,7 +167,26 @@ class Memory(PlanRuntime):
             from .langchain import hybrid
 
             self._hybrid = hybrid
-        self._store = Store(storage)
+        from .postgres import PostgresStorage
+
+        if vector_index is not None:
+            life.identifier(vector_index)
+            if embeddings is None or semantic_window > 512:
+                raise ValueError(
+                    "Persistent vectors require embeddings and a window up to 512"
+                )
+        self._vector_index = vector_index
+        self._store = (
+            storage.open() if isinstance(storage, PostgresStorage) else Store(storage)
+        )
+        if vector_index is not None:
+            from .vectors import enable
+
+            try:
+                enable(self._store)
+            except BaseException:
+                self.close()
+                raise
 
     def __enter__(self):
         return self
@@ -301,6 +321,8 @@ class Memory(PlanRuntime):
 
     def backup(self, destination):
         """Copy all scopes to a new local SQLite database before a package upgrade."""
+        if getattr(self._store, "postgres", False):
+            raise ValueError("Use PostgreSQL native backup tools or scoped export")
         target = Path(destination).expanduser()
         target.touch(mode=0o600, exist_ok=False)
         try:
@@ -316,6 +338,10 @@ class Memory(PlanRuntime):
     def rebuild_index(self):
         with self._store.transaction(True) as db:
             self._store.rebuild(db)
+            if self._vector_index is not None:
+                db.execute(
+                    "DELETE FROM cma_vectors WHERE model=?", (self._vector_index,)
+                )
 
     @staticmethod
     def _existing(db, scope, mid):
@@ -730,8 +756,27 @@ class Memory(PlanRuntime):
                 for mid, rev in db.execute(sql, (*scope, as_of, as_of, *batch)):
                     revisions[mid].append(rev)
         if use_vectors:
-            rows = self._hybrid(query, rows, recent, self._embeddings, limit)
-            backend += "+langchain"
+            if self._vector_index is not None:
+                from .langchain import fuse
+                from .vectors import persistent
+
+                dense = persistent(
+                    self._store,
+                    self._vector_index,
+                    self._embeddings,
+                    query,
+                    recent,
+                    limit,
+                )
+                rows = fuse(rows, recent, dense, limit)
+                backend += (
+                    "+pgvector"
+                    if getattr(self._store, "postgres", False)
+                    else "+sqlite-vec"
+                )
+            else:
+                rows = self._hybrid(query, rows, recent, self._embeddings, limit)
+                backend += "+langchain"
         selection = {r["mid"]: r["rev"] for r in rows}
         hidden = {
             k: [v for v in revisions[k] if v != rev] for k, rev in selection.items()
@@ -879,12 +924,9 @@ class Memory(PlanRuntime):
         sources = {}
         premises = set()
         with self._store.transaction(True) as db:
-            if (
-                db.execute("SELECT 1 FROM versions LIMIT 1").fetchone()
-                or db.execute(
-                    "SELECT 1 FROM sqlite_sequence WHERE name='versions' AND seq>0"
-                ).fetchone()
-            ):
+            if db.execute(
+                "SELECT 1 FROM versions LIMIT 1"
+            ).fetchone() or self._store.used(db):
                 raise ValueError("Restore requires a new database")
             if db.execute("SELECT 1 FROM cma_threads LIMIT 1").fetchone():
                 raise ValueError("Restore requires a new database")

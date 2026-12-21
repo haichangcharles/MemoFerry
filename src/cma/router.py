@@ -61,6 +61,8 @@ class Route:
             metadata_filters=bool(self.engine),
             operations=["search"] + (["add"] if self.writable else []),
         )
+        if getattr(self.client, "hybrid", False):
+            result["mode"] = "hybrid"
         if self.engine:
             result["engine"] = self.client.describe_engine(self.engine)
         # get_all enumerates the store and would bypass a custom retriever's

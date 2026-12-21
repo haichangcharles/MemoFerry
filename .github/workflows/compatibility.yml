@@ -27,6 +27,9 @@ jobs:
           python examples/verify_writer.py
           python examples/context_plan.py
           python examples/router.py
+          python -m cma.pdk init meerkat "$RUNNER_TEMP/meerkat"
+          python -m pip install "$RUNNER_TEMP/meerkat"
+          cma-provider check meerkat --disposable
           python -m venv .venv-old
           .venv-old/bin/python -m pip install packages/0.19.0/*.whl
           python examples/verify_upgrade.py .venv-old/bin/python

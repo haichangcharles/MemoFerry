@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "context-map-agent"
-version = "0.22.0"
+version = "0.23.0.dev1"
 description = "Route memory requests across providers and compile versioned context for agents"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,6 +34,7 @@ local = ["langchain-core>=1,<2","scikit-learn>=1.5,<2"]
 langgraph = ["langchain-core>=1,<2", "langgraph>=1,<2"]
 
 [project.scripts]
+cma-provider = "cma.pdk:main"
 cma-serve = "cma.service:main"
 cma-mcp = "cma.mcp_server:main"
 cma = "cma.__main__:main"

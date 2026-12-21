@@ -5,18 +5,17 @@ from __future__ import annotations
 import hashlib
 from dataclasses import replace
 
-from .backends import PINS, namespace
+from .backends import namespace
 from .engines import Component, _ranking
 from .lifecycle import identifier
 from .native import _check_limit, _scope
+from .provider_api import checked_page, provider_name
 
 PREFIX = "external.v1:"
 
 
 def _source(backend, instance):
-    if backend.name not in PINS:
-        raise ValueError("Unsupported external provider")
-    return dict(provider=backend.name, instance=identifier(instance))
+    return dict(provider=provider_name(backend.name), instance=identifier(instance))
 
 
 def _key(provenance):
@@ -32,17 +31,9 @@ def _key(provenance):
 
 def _live(backend, source, query, user, thread, limit):
     page = backend.search(query, user_id=user, thread_id=thread, limit=limit)
-    rows = page.get("results")
-    if not isinstance(rows, list) or len(rows) > limit:
-        raise ValueError("Invalid native results")
+    rows = checked_page(page, source["provider"], (user, thread), limit)["results"]
     result = {}
     for row in rows:
-        if (row.get("provider"), row.get("user_id"), row.get("thread_id")) != (
-            source["provider"],
-            user,
-            thread,
-        ):
-            raise PermissionError("Unverified external result")
         meta = dict(source, id=identifier(row["id"]), namespace=namespace(user, thread))
         key = _key(meta)
         text = row["memory"]

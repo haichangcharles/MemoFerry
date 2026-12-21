@@ -6,3 +6,4 @@ recursive-include docs *.md
 prune examples/writer_plugin/build
 include Dockerfile .dockerignore compose.yaml
 prune examples/engine_plugin/build
+prune examples/otter/build

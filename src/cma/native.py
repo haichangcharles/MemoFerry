@@ -84,7 +84,9 @@ class Mem0Engine:
                 score = row.get("score")
                 if type(score) not in (int, float) or not math.isfinite(score):
                     raise ValueError("Expected a finite Mem0 score")
-        return dict(results=rows)
+        return dict(
+            results=[dict(r, thread_id=thread, provider=self.name) for r in rows]
+        )
 
     def search(self, query, *, user_id, thread_id="default", limit=5):
         return self._read(_valid(query, "query"), user_id, thread_id, limit)
@@ -140,7 +142,9 @@ class LangGraphEngine:
                     raise ValueError("Expected a finite Store score")
                 item["score"] = score
             rows.append(item)
-        return dict(results=rows)
+        return dict(
+            results=[dict(r, thread_id=thread, provider=self.name) for r in rows]
+        )
 
     def search(self, query, *, user_id, thread_id="default", limit=5):
         return self._read(_valid(query, "query"), user_id, thread_id, limit)
@@ -149,29 +153,86 @@ class LangGraphEngine:
         return self._read(None, user_id, thread_id, limit)
 
 
-def open_engine(name="cma", *, client=None, **options):
-    """Select an isolated native backend or a managed Memory instance."""
-    if name == "cma" and client is None:
-        return Memory(**options)
-    if options:
-        raise TypeError("Configure native clients explicitly")
-    if name in ("hindsight", "everos", "memcog"):
-        from .backends import EverOSEngine, HindsightEngine, MemCogClient
+def open_engine(
+    name="cma", *, client=None, registry=None, pin=None, hybrid=None, **options
+):
+    """Open one trusted installed provider by name, or its /cma view."""
+    from .provider_api import BUILTINS, HybridEngine, ProviderRegistry, provider_name
 
-        if name == "hindsight":
-            return HindsightEngine(client)
-        if name == "everos":
-            return EverOSEngine(client)
+    if not isinstance(name, str):
+        raise ValueError("Expected engine name")
+    base, sep, mode = name.partition("/")
+    provider_name(base)
+    if sep and mode not in ("native", "cma"):
+        raise ValueError("Expected provider/native or provider/cma")
+    if mode == "cma":
+        if base == "cma" or (hybrid is not None and not isinstance(hybrid, dict)):
+            raise ValueError("Invalid hybrid configuration")
+        native = open_engine(base, client=client, registry=registry, pin=pin, **options)
+        try:
+            return HybridEngine(native, owned=True, **(hybrid or {}))
+        except BaseException:
+            if callable(getattr(native, "close", None)):
+                native.close()
+            raise
+    if hybrid is not None:
+        raise ValueError("Hybrid options require /cma")
+    if base not in BUILTINS:
+        reg = registry if registry is not None else ProviderRegistry()
+        if client is not None:
+            options["client"] = client
+        return reg.open(base, pin=pin, **options)
+    if pin is not None:
+        raise ValueError("Package pins apply to plugins only")
+    if base == "cma" and client is None:
+        return Memory(**options)
+    if client is not None and options:
+        raise TypeError("Supply client or configuration")
+    if base == "memcog":
+        from .backends import MemCogClient
+
+        if client is None and options:
+            return MemCogClient(**options)
         if not isinstance(client, MemCogClient):
             raise TypeError("Use a pinned MemCogClient")
         return client
-    if name == "mem0":
+    if base in ("hindsight", "everos"):
+        from .backends import EverOSEngine, HindsightEngine, HindsightSession
+
+        factory = HindsightEngine if base == "hindsight" else EverOSEngine
+        if client is not None or not options:
+            return factory(client)
+        if not options.get("base_url"):
+            raise ValueError("Specify a provider base URL")
+        if base == "hindsight":
+            sdk = HindsightSession(**options)
+        else:
+            import httpx
+
+            sdk = httpx.Client(
+                trust_env=False, follow_redirects=False, **{"timeout": 600, **options}
+            )
+        wrapped = factory(sdk)
+        wrapped.close = sdk.close
+        return wrapped
+    if base == "mem0":
+        if options:
+            from mem0 import Memory as Mem0
+
+            if set(options) != {"config"}:
+                raise ValueError("Supply Mem0 config")
+            sdk = Mem0.from_config(options["config"])
+            wrapped = Mem0Engine(sdk)
+            wrapped.close = sdk.close
+            return wrapped
         return Mem0Engine(client)
-    if name == "langgraph":
+    if base == "langgraph":
+        if options:
+            from langgraph.store.memory import InMemoryStore
+
+            return LangGraphEngine(InMemoryStore(**options))
         return LangGraphEngine(client)
-    raise ValueError(
-        "Expected cma, mem0, langgraph, hindsight, everos or memcog with appropriate options"
-    )
+    raise ValueError("Invalid engine configuration")
 
 
 def mem0_retriever(client, *, top_k=64):

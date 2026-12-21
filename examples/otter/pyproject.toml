@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opencma-otter"
+version = "0.1.0"
+description = "otter memory provider for OpenCMAmemory"
+requires-python = ">=3.10"
+dependencies = ["context-map-agent>=0.23.0.dev1,<1"]
+
+[project.entry-points."opencma.providers"]
+otter = "opencma_otter:PROVIDER"
+
+[tool.setuptools]
+py-modules = ["opencma_otter"]

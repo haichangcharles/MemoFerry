@@ -36,7 +36,7 @@ class ListPage(Selection):
     limit: int = Field(default=64, ge=1, le=128)
 
 
-def create_gateway(grants, *, marketplace=None):
+def create_gateway(grants, *, marketplace=None, console="router.html"):
     """Bind independent bearer tokens to pre-authorized users, threads and engines."""
     if (
         not isinstance(grants, dict)
@@ -52,6 +52,8 @@ def create_gateway(grants, *, marketplace=None):
         )
     ):
         raise ValueError("Use long random credentials bound to scoped router handles")
+    if console not in ("router.html", "studio.html"):
+        raise ValueError("Unknown console")
     bound = tuple(grants.items())
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(title="OpenCMAmemory", version="1", docs_url=None, redoc_url=None)
@@ -106,12 +108,12 @@ def create_gateway(grants, *, marketplace=None):
             ) from None
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-    def console():
+    def show_console():
         import base64
         import hashlib
         from importlib.resources import files
 
-        html = files("cma").joinpath("router.html").read_text(encoding="utf-8")
+        html = files("cma").joinpath(console).read_text(encoding="utf-8")
         script = html.split("<script>", 1)[1].split("</script>", 1)[0]
         sha = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         return HTMLResponse(

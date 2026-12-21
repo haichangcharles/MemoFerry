@@ -87,6 +87,15 @@ def check_provider(engine, **options):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cma-provider")
     subs = p.add_subparsers(dest="action", required=True)
+    studio = subs.add_parser("studio")
+    studio.add_argument("--root", default="~/.opencma")
+    studio.add_argument("--port", type=int, default=8767)
+    studio.add_argument("--user", default="local")
+    studio.add_argument("--thread", default="default")
+    studio.add_argument("--registry")
+    studio.add_argument("--allow-host", action="append", default=[])
+    studio.add_argument("--memcog")
+    studio.add_argument("--no-browser", action="store_true")
     new = subs.add_parser("init")
     new.add_argument("name")
     new.add_argument("directory")
@@ -134,6 +143,11 @@ def main(argv=None):
             run.add_argument("--engines", nargs="+", required=True)
             run.add_argument("--limit", type=int, default=5)
     args = p.parse_args(argv)
+    if args.action == "studio":
+        from .studio_app import launch
+
+        launch(args)
+        return
     if args.action in {"serve", "benchmark"}:
         from .hub import OpenCMAMemory
 

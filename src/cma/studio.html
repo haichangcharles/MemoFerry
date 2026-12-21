@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>OpenCMAmemory · 引擎工作台</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1b2e30;--sub:#5f7074;--edge:#dce4e3;--green:#006555;--light:#e3f3ec}
+body{margin:0;color:var(--ink);background:#f6f8f7;font:15px/1.55 system-ui,"PingFang SC",sans-serif}
+body:before{display:block;content:'';height:4px;background:#006555}
+header{background:white;border-bottom:1px solid var(--edge)}
+.bar,main{max-width:1170px;margin:auto;padding:0 32px}
+.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar{min-height:72px;padding-block:15px}.brand{font-size:19px;font-weight:720;letter-spacing:-.6px;display:flex;align-items:center;gap:11px}
+.logo{display:inline-grid;place-items:center;background:var(--green);color:white;width:31px;height:31px;border-radius:9px;font-size:20px}
+h1,h2,h3,p{margin:0}h1{font-size:26px}h2{font-size:19px}h3{font-size:16px}p,small,label{color:var(--sub)}small{font-size:13px}
+button,input,textarea,select{font:inherit;color:inherit;border-radius:9px;border:1px solid var(--edge);padding:10px 14px;background:white}
+button{cursor:pointer;min-height:42px;font-weight:550}button:hover{border-color:var(--green);color:var(--green)}button:disabled{cursor:default;opacity:.5}
+button.primary{background:var(--green);color:white;border-color:var(--green)}.quiet{border:0;color:var(--sub);background:transparent;font-size:14px;padding:6px 10px}
+input,textarea,select{width:100%;min-width:0}input:focus,textarea:focus,button:focus-visible,select:focus{outline:3px solid #8ad2bd;outline-offset:1px}
+main{padding-block:30px}.eyebrow{font-size:12px;font-weight:670;color:var(--green);letter-spacing:.08em}
+section,dialog,article,#login{border:1px solid var(--edge);border-radius:16px;background:white;padding:22px}
+#login{max-width:460px;margin:8vh auto}#login input,#login p{margin:15px 0}
+#workspace{display:grid;grid-template-columns:235px minmax(0,1fr);gap:24px;align-items:start}
+aside{display:grid;gap:7px;min-width:0}aside small{margin:7px 10px}aside button{border:0;background:transparent;text-align:left;display:flex;align-items:center;gap:11px;overflow-wrap:anywhere}
+aside button.active{background:#d9eee5;color:#005448}aside button.add{color:var(--green);border:1px dashed #94b6ae;margin-top:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#4da785;flex-shrink:0}
+#panel{min-width:0}#scope,#using{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#scope{color:var(--sub);font-size:13px}
+#notice{min-height:34px;font-size:14px;margin-bottom:9px;color:var(--green);overflow-wrap:anywhere}
+#notice.bad,#err{color:#972e27}
+.title{margin:3px 0 17px}.pill{font-size:12px;border-radius:6px;padding:4px 8px;background:#f0f4f3;color:#45605b}
+#hybrid{font-size:14px;display:flex;align-items:center;gap:10px}#hybrid[aria-pressed=true]{background:var(--light);color:var(--green);border-color:#add2c5}
+#hybrid:after{content:'';display:block;width:30px;height:18px;border-radius:20px;background:radial-gradient(circle at 9px 9px,white 6px,transparent 6.5px),#a0acb1}
+#hybrid[aria-pressed=true]:after{background:radial-gradient(circle at 21px 9px,white 6px,transparent 6.5px),var(--green)}
+#mode{font-size:13px;margin:6px 0 18px}#search{display:grid;grid-template-columns:1fr auto;gap:10px}
+#result{border-top:1px solid var(--edge);margin-top:20px;padding-top:18px}
+#evidence,pre{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto}
+#evidence{padding:15px;background:#f4f8f6;margin:14px 0;border-radius:9px}
+summary{cursor:pointer;color:var(--sub);font-size:14px}#save{margin-top:15px}#save textarea{display:block;margin:12px 0;resize:vertical}
+#discover{margin-top:34px;scroll-margin:24px}#filter{max-width:222px;font-size:14px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px;margin:15px 0}
+article{display:flex;flex-direction:column;padding:18px;gap:13px;overflow-wrap:anywhere}article p{font-size:14px;flex-grow:1}
+article button{padding:7px 12px;font-size:14px}article small{color:var(--green)}article .row{gap:6px}
+dialog{width:min(505px,94vw);color:var(--ink);max-height:88vh;padding:26px}
+dialog::backdrop{background:#112b3170}
+#details,#err{margin:14px 0;font-size:14px}#fields{display:grid;gap:12px;margin:15px 0}
+#fields .pick{display:flex;align-items:center;gap:7px;font-weight:600;margin-block:10px;color:var(--ink)}#fields .group{display:grid;gap:10px}#fields label{display:grid;gap:6px;font-size:14px}#fields input{color:var(--ink)}
+#settings .row label{display:flex;align-items:center;gap:8px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
+#busy{color:var(--green)}
+[hidden]{display:none!important}
+@media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
+</style>
+<header><div class="bar"><div class="brand"><span class="logo">◎</span>OpenCMAmemory</div>
+<div id="scope"><span id="identity">本地工作台</span><button class="quiet" id="logout" hidden>锁定</button></div></div></header>
+<main>
+<form id="login" autocomplete="off"><h1>连接本地工作台</h1><p>输入启动时设置的工作台令牌。令牌只在当前页面内存中使用。</p><input id="credential" aria-label="令牌" type="password" required><button class="primary">连接</button></form>
+<div id="notice" role="status"></div>
+<div id="workspace" hidden>
+<aside id="sources" aria-label="已接入的引擎"></aside>
+<div id="panel">
+<section>
+<div class="row title"><div><div class="eyebrow">当前引擎</div><h1 id="current"></h1></div>
+<button id="hybrid" aria-pressed="false">CMA 混合</button></div>
+<div id="using"><span class="pill" id="route"></span><small id="usage"></small></div>
+<p id="mode"></p>
+<form id="search"><input id="query" required maxlength="8192" aria-label="检索记忆" placeholder="查找一条记忆…"><button class="primary" id="submit">检索</button></form>
+<div id="result" hidden><small id="receipt"></small><div id="evidence"></div>
+<details><summary>查看路由回执</summary><pre id="trace"></pre></details></div>
+<details id="save"><summary>写入当前引擎</summary><form id="write">
+<textarea required id="text" aria-label="写入内容" maxlength="64000" rows="3" placeholder="输入要保存的内容"></textarea><button>确认写入</button></form></details>
+</section>
+<div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
+<div id="grid"></div>
+<small>连接时会发送一条固定测试查询。切换引擎只改变请求去向，不会搬移历史记忆。</small>
+</div></div></main>
+<dialog id="modal" aria-labelledby="caption"><form id="settings" autocomplete="off">
+<div class="row"><h2 id="caption"></h2><button class="quiet" type="button" id="cancel">取消</button></div>
+<p id="details"></p><div id="fields"></div>
+<small>连接时将验证服务。密钥仅保留在本机进程内，重启后需重新填写。</small>
+<p id="err" role="alert"></p>
+<div class="row"><label><input type="checkbox" id="mix">启用 CMA 混合</label><button class="primary" id="connect">验证并使用</button></div></form></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+let secret='',state=null,editing='',pending=false,epoch=0
+function el(tag,text,cls=''){let x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
+function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+function notice(t,bad=false){$('notice').textContent=t;$('notice').className=bad?'bad':''}
+async function api(url,data){
+ const r=await fetch(url,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:data?JSON.stringify(data):undefined,cache:'no-store',redirect:'error',credentials:'omit'})
+ const v=await r.json()
+ if(!r.ok)throw Error(v.error==='write_unconfirmed'?'写入状态待核实，请勿重复提交。记录编号 '+v.session_id:(typeof v.detail==='string'?v.detail:'请求未完成，请检查配置和权限。'))
+ return v
+}
+function clearOutput(){
+ $('result').hidden=true
+ for(const k of ['receipt','evidence','trace'])$(k).textContent=''
+}
+function lock(){
+ epoch++;secret='';state=null;editing='';pending=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
+ $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
+ $('submit').disabled=false;$('connect').disabled=false;$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
+ for(const k of ['query','text','credential','filter'])$(k).value=''
+ clearOutput();notice('')
+}
+function showMarket(){
+ const q=$('filter').value.trim().toLowerCase()
+ $('grid').replaceChildren()
+ for(const c of state.cards){
+  if(!(c.title+' '+c.name+' '+c.summary).toLowerCase().includes(q))continue
+  const on=state.engines[c.name+'/native']||state.engines[c.name+'/local']
+  const a=el('article','');a.dataset.provider=c.name
+  const head=el('div','','row');head.append(el('h3',c.title),el('span',c.kind,'pill'))
+  const foot=el('div','','row')
+  if(on)foot.append(el('small','已连接'))
+  if(state.reconnect.includes(c.name))foot.append(el('small','需重连'))
+  if(c.disabled)foot.append(el('small',c.disabled))
+  else if(c.name!=='cma'){
+    if(on||state.reconnect.includes(c.name))foot.append(button('断开',()=>change('disconnect',{name:c.name}),'quiet'))
+    foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
+  }else foot.append(button('使用',()=>choose('cma/local')))
+  a.append(head,el('p',c.summary),foot);$('grid').append(a)
+ }
+}
+function show(data){
+ state=data;clearOutput()
+ $('workspace').hidden=false;$('login').hidden=true;$('logout').hidden=false
+ $('identity').textContent=data.user+' / '+data.thread
+ const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
+ const cur=data.cards.find(c=>c.name===selected)
+ $('current').textContent=cur?.title||'选择一个引擎'
+ $('route').textContent=active||'未选择'
+ $('hybrid').hidden=!active||selected==='cma'
+ $('hybrid').setAttribute('aria-pressed',String(!!mixed))
+ $('hybrid').onclick=()=>choose(selected+(mixed?'/native':'/cma'))
+ $('mode').textContent=!active?'选择已连接的引擎或在下方添加。':mixed?'先从当前引擎召回，再由 CMA 筛选有效记录并编译上下文。':selected==='cma'?'保存在本机，支持版本与依赖管理。':'直接使用当前引擎返回的结果。'
+ $('save').hidden=!data.engines[active]?.operations.includes('add')
+ $('save').open=false;$('text').value=''
+ $('search').hidden=!active;$('usage').textContent=''
+ $('sources').replaceChildren(el('small','我的引擎'))
+ for(const c of data.cards){
+  const name=c.name==='cma'?'cma/local':c.name+'/native'
+  if(!data.engines[name])continue
+  const b=button(c.title,()=>choose(name),c.name===selected?'active':'')
+  b.dataset.name=c.name;b.prepend(el('span','','dot'));$('sources').append(b)
+ }
+ $('sources').append(button('＋ 添加引擎',()=>{$('filter').focus();$('discover').scrollIntoView({block:'start'})},'add'))
+ showMarket()
+}
+async function run(fn){
+ if(pending)return
+ pending=true;$('hybrid').disabled=true;$('workspace').setAttribute('aria-busy','true')
+ const v=epoch
+ const owner=$('modal').open?$('err'):$('notice')
+ owner.textContent='处理中…'
+ $('connect').disabled=true;$('submit').disabled=true
+ try{
+  const done=await fn()
+  if(epoch===v){notice('');done()}
+ }catch(e){if(epoch===v){if($('modal').open)$('err').textContent=e.message;else notice(e.message,true)}}
+ finally{if(epoch===v){pending=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy');$('connect').disabled=false;$('submit').disabled=false}}
+}
+function change(action,body){
+ return run(async()=>{
+  const data=await api('/studio/'+action,body)
+  return ()=>{$('modal').close();$('fields').replaceChildren();show(data);notice(action==='disconnect'?'已断开，原始数据保留。':'已切换到 '+data.default)}
+ })
+}
+function choose(name){return change('select',{name})}
+function form(c){
+ if(pending)return
+ if(!c.fields.length)return change('connect',{name:c.name})
+ editing=c.name;$('caption').textContent=c.title;$('details').textContent=c.summary;$('err').textContent=''
+ $('fields').replaceChildren()
+ addFields(c,$('fields'))
+ $('mix').checked=state.default===editing+'/cma';$('modal').showModal()
+}
+function addFields(c,box){
+ for(const f of c.fields){
+  const label=el('label',f.label),input=el('input','')
+  input.type=f.secret?'password':'text';input.name=f.name;input.required=f.required;input.maxLength=4096
+  input.autocomplete='off';input.value=f.secret?'':state.profiles[c.name]?.[f.name]??f.default;label.append(input);box.append(label)
+ }
+}
+$('batch').onclick=()=>{
+ if(pending)return
+ editing='';$('caption').textContent='批量接入';$('details').textContent='勾选需要的服务。全部验证通过后启用，列表中第一项成为默认引擎。';$('err').textContent=''
+ $('fields').replaceChildren()
+ for(const c of state.cards){
+  if(c.disabled||c.name==='cma'||state.engines[c.name+'/native'])continue
+  const label=el('label',c.title,'pick'),input=el('input',''),group=el('div','','group')
+  input.type='checkbox';input.dataset.pick=c.name;label.prepend(input)
+  input.onchange=()=>{group.replaceChildren();if(input.checked)addFields(c,group)}
+  $('fields').append(label,group)
+ }
+ if(!$('fields').childElementCount){notice('所有可用服务已连接。');return}
+ $('mix').checked=false;$('modal').showModal()
+}
+$('settings').onsubmit=e=>{
+ e.preventDefault()
+ if(editing){change('connect',{name:editing,values:Object.fromEntries(new FormData(e.target)),hybrid:$('mix').checked});return}
+ const sources={}
+ for(const pick of $('fields').querySelectorAll('[data-pick]:checked')){
+  const group=pick.parentElement.nextElementSibling
+  sources[pick.dataset.pick]=Object.fromEntries([...group.querySelectorAll('input')].map(x=>[x.name,x.value]))
+ }
+ if(!Object.keys(sources).length){$('err').textContent='请至少勾选一个引擎。';return}
+ change('batch',{name:'batch',sources,hybrid:$('mix').checked})
+}
+$('cancel').onclick=()=>{if(!pending){$('modal').close();$('fields').replaceChildren()}}
+$('modal').oncancel=e=>{if(pending)e.preventDefault();else $('fields').replaceChildren()}
+$('filter').oninput=showMarket
+$('search').onsubmit=e=>{
+ e.preventDefault();if(pending)return;clearOutput()
+ run(async()=>{
+  const hit=await api('/v1/search',{engine:state.default,query:$('query').value})
+  const stats=await api('/v1/usage').catch(()=>({})),r=hit.routing
+  return ()=>{
+   $('receipt').textContent=r.engine+' · '+hit.results.length+' 条记录 · '+r.attempts.at(-1).elapsed_ms+' ms'
+   $('evidence').textContent=hit.context||hit.results.map(x=>x.memory).join('\n\n')||'没有匹配的记录'
+   $('trace').textContent=JSON.stringify(r,null,2);$('result').hidden=false
+   const u=stats[r.engine];$('usage').textContent=u?u.requests+' 次请求 · '+u.failures+' 次失败':''
+  }
+ })
+}
+$('write').onsubmit=e=>{
+ e.preventDefault()
+ run(async()=>{
+  const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
+  return ()=>{clearOutput();$('text').value='';$('save').open=false;notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
+ })
+}
+function load(key){
+ secret=key
+ run(async()=>{const v=await api('/studio');return ()=>{show(v);if(v.reconnect.length)notice('以下引擎需要重连 · '+v.reconnect.join('、'))}})
+}
+$('login').onsubmit=e=>{e.preventDefault();const v=$('credential').value;$('credential').value='';load(v)}
+$('logout').onclick=lock
+window.addEventListener('pagehide',lock)
+if(location.hash){const v=decodeURIComponent(location.hash.slice(1));history.replaceState(null,'',location.pathname);load(v)}
+</script>
+</html>

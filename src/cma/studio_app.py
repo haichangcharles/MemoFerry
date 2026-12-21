@@ -1,0 +1,135 @@
+"""Personal, loopback-only configuration application with distinct admin access."""
+
+import hmac
+import os
+import secrets
+import socket
+import webbrowser
+
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from .gateway import create_gateway
+from .studio import Studio
+
+
+class StudioRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    name: str = Field(min_length=1, max_length=127)
+    values: dict[str, str] = Field(default_factory=dict, max_length=24)
+    hybrid: bool = False
+    sources: dict[str, dict[str, str]] = Field(default_factory=dict, max_length=12)
+
+
+def create_studio(studio, admin_token, *, client_token=None):
+    grants = {admin_token: studio}
+    if client_token is not None:
+        if admin_token == client_token:
+            raise ValueError("Use separate operator and client credentials")
+        grants[client_token] = studio
+    app = create_gateway(grants, console="studio.html")
+    auth = HTTPBearer(auto_error=False)
+
+    @app.middleware("http")
+    async def protect(request, call_next):
+        from fastapi.responses import Response
+
+        host = request.headers.get("host", "")
+        if (
+            request.url.hostname not in ("localhost", "127.0.0.1", "::1")
+            or request.headers.get("origin") not in (None, "http://" + host)
+            or request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return Response(status_code=403)
+        response = await call_next(request)
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    def admin(credentials: HTTPAuthorizationCredentials | None = Depends(auth)):
+        if (
+            not credentials
+            or not credentials.credentials.isascii()
+            or not hmac.compare_digest(credentials.credentials, admin_token)
+        ):
+            raise HTTPException(403, "Operator access required")
+
+    @app.get("/studio", dependencies=[Depends(admin)])
+    def state():
+        return studio.state()
+
+    @app.post("/studio/{action}", dependencies=[Depends(admin)])
+    def change(action: str, body: StudioRequest):
+        try:
+            if action == "batch":
+                return studio.connect_many(body.sources, body.hybrid)
+            if action == "connect":
+                return studio.configure(body.name, body.values, body.hybrid)
+            if action == "select":
+                return studio.select(body.name)
+            if action == "disconnect":
+                return studio.disconnect(body.name)
+        except ImportError:
+            raise HTTPException(422, "安装对应引擎的可选依赖后重试。") from None
+        except (KeyError, ValueError, TypeError):
+            raise HTTPException(
+                422, "请核对表单、源码版本、返回字段和允许连接的主机。"
+            ) from None
+        except PermissionError:
+            raise HTTPException(403, "授权范围与当前用户或线程不匹配。") from None
+        except Exception:
+            raise HTTPException(
+                502, "连接失败。请核对服务是否启动、地址、授权和服务日志。"
+            ) from None
+        raise HTTPException(404, "Unknown operation")
+
+    return app
+
+
+def launch(args):
+    import uvicorn
+
+    secret = os.environ.get("OPENCMA_STUDIO_TOKEN")
+    if args.no_browser and not secret:
+        raise ValueError("Set OPENCMA_STUDIO_TOKEN in headless mode")
+    secret = secret or secrets.token_urlsafe(32)
+    with (
+        Studio(
+            args.root,
+            user_id=args.user,
+            thread_id=args.thread,
+            memcog=args.memcog,
+            registry=args.registry,
+            allowed_hosts=args.allow_host,
+        ) as studio,
+        socket.socket() as sock,
+    ):
+        app = create_studio(
+            studio, secret, client_token=os.environ.get("OPENCMA_CLIENT_TOKEN")
+        )
+        sock.bind(("127.0.0.1", args.port))
+        port = sock.getsockname()[1]
+        url = f"http://127.0.0.1:{port}/"
+        print("OpenCMAmemory Studio", url, flush=True)
+        server = uvicorn.Server(
+            uvicorn.Config(app, access_log=False, log_level="warning")
+        )
+        if not args.no_browser:
+            import threading
+            import time
+            from urllib.parse import quote
+
+            def show():
+                for _ in range(100):
+                    if server.started:
+                        if not webbrowser.open(url + "#" + quote(secret, safe="")):
+                            print(
+                                "No browser. Restart with --no-browser and OPENCMA_STUDIO_TOKEN.",
+                                flush=True,
+                            )
+                        break
+                    time.sleep(0.05)
+
+            threading.Thread(target=show, daemon=True).start()
+        server.run(sockets=[sock])

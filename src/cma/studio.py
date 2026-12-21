@@ -1,0 +1,371 @@
+"""Local operator workspace. Configuration is never exposed on the ordinary gateway."""
+
+import json
+import os
+import tempfile
+from contextlib import ExitStack
+from pathlib import Path
+from threading import RLock
+from types import MappingProxyType
+
+from .backends import namespace
+from .catalog import Catalog, field
+from .http_form import JsonSearch, endpoint
+from .native import _scope, open_engine
+from .provider_api import HybridEngine, checked_page
+from .router import BoundRouter, Route
+
+
+def _cards(packages, memcog):
+    def card(name, title, summary, fields=(), kind="官方适配"):
+        return dict(
+            name=name, title=title, summary=summary, fields=list(fields), kind=kind
+        )
+
+    def address(port):
+        return field("url", "服务地址", f"http://127.0.0.1:{port}", required=True)
+
+    token = field("token", "访问密钥（可选，仅本次运行）", secret=True)
+    cards = [
+        card("cma", "CMA", "本地版本管理、依赖关系与上下文编译。", "", "本地"),
+        *[
+            card(k, v["title"], v["summary"], v["fields"], "插件 · " + v["version"])
+            for k, v in packages.items()
+        ],
+        card(
+            "hindsight",
+            "Hindsight",
+            "连接 Hindsight API，按用户与线程隔离记忆库。",
+            [address(8888), token],
+        ),
+        card(
+            "everos",
+            "EverMemOS",
+            "连接 EverOS v2 服务，使用关键词检索。",
+            [address(8000), token],
+        ),
+        card(
+            "memcog",
+            "MemCog",
+            "读取本机 MemCog 文件库。填写本地模型地址和名称后可写入。",
+            [field("url", "本机模型地址（选填）"), field("model", "模型名称（选填）")],
+        ),
+        card(
+            "remote",
+            "OpenCMA 服务",
+            "连接其他语言或团队部署的兼容服务。",
+            [
+                address(8766),
+                field("engine", "对端引擎", "cma/local", required=True),
+                field("token", "网关令牌（仅本次运行）", secret=True, required=True),
+            ],
+            "跨语言",
+        ),
+        card(
+            "http",
+            "JSON API",
+            "将现有 POST 搜索接口映射到统一协议，仅读取。",
+            [
+                field("url", "完整搜索地址", required=True),
+                token,
+                *[
+                    field(key, label, default, required=True)
+                    for key, label, default in [
+                        ("query", "请求 · 查询", "query"),
+                        ("count", "请求 · 数量", "limit"),
+                        ("user", "请求 · 用户", "user_id"),
+                        ("thread", "请求 · 线程", "thread_id"),
+                        ("results", "响应 · 列表", "results"),
+                        ("key", "记录 · ID", "id"),
+                        ("text", "记录 · 内容", "memory"),
+                        ("result_user", "记录 · 用户", "user_id"),
+                        ("result_thread", "记录 · 线程", "thread_id"),
+                    ]
+                ],
+            ],
+            "字段映射",
+        ),
+    ]
+    if not memcog:
+        next(c for c in cards if c["name"] == "memcog")["disabled"] = (
+            "启动时通过 --memcog 指定已核验的官方源码目录。"
+        )
+    return {c["name"]: c for c in cards}
+
+
+class Studio(BoundRouter):
+    """One personal workspace. Reconfiguration and reads use a single lock."""
+
+    def __init__(
+        self,
+        root,
+        *,
+        user_id="local",
+        thread_id="default",
+        memcog=None,
+        registry=None,
+        allowed_hosts=(),
+    ):
+        self._guard = RLock()
+        self.root = Path(root).expanduser().resolve()
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.packages = Catalog(registry)
+        self.hosts = tuple(allowed_hosts)
+        self.memcog = memcog
+        self.cards = _cards(self.packages.items, memcog)
+        scope = _scope(user_id, thread_id)
+        self._file = self.root / (namespace(*scope) + ".json")
+        self._stacks = {}
+        self._profiles = {}
+        self._closed = False
+        self._warnings = []
+        defaults = {"profiles": {}, "default": "cma/local"}
+        saved = (
+            json.loads(self._file.read_text("utf8"))
+            if self._file.exists()
+            else defaults
+        )
+        super().__init__({}, scope, True, "cma/local")
+        try:
+            self._connect("cma", {}, False, save=False)
+            for name, p in saved["profiles"].items():
+                if name == "cma":
+                    continue
+                try:
+                    if p["secret"] or p["pin"] != self._pin(name):
+                        raise ValueError("Reauthorization required")
+                    self._connect(name, p["values"], False, save=False)
+                except Exception:
+                    self._profiles[name] = p
+                    self._warnings.append(name)
+            # Never silently reroute a saved write to a different store.
+            self._default = (
+                saved["default"] if saved["default"] in self._routes else None
+            )
+        except BaseException:
+            self.close()
+            raise
+
+    def _pin(self, name):
+        return self.packages.items.get(name, {}).get("sha256")
+
+    def _save(self, profiles, default):
+        with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+            path = Path(tmp) / "state"
+            path.write_text(
+                json.dumps(
+                    {"profiles": profiles, "default": default}, ensure_ascii=False
+                ),
+                "utf8",
+            )
+            path.chmod(0o600)
+            os.replace(path, self._file)
+
+    def _open(self, name, opts):
+        if name == "cma":
+            return open_engine("cma", storage=self.root / "cma.sqlite3")
+        if name in self.packages.items:
+            database = self.packages.items[name]["database"]
+            if database:
+                opts[database] = str(self.root / (name + ".sqlite3"))
+            return open_engine(name, registry=self.packages.registry(name), **opts)
+        url = opts.pop("url", "")
+        if name == "memcog":
+            model = opts.pop("model", "")
+            if not self.memcog or bool(url) != bool(model):
+                raise ValueError(
+                    "MemCog requires a trusted checkout and paired model settings"
+                )
+            return open_engine(
+                name,
+                checkout=self.memcog,
+                storage=self.root / "memcog",
+                base_url=endpoint(url) if url else None,
+                model=model or None,
+                timeout=1200,
+            )
+        url = endpoint(url, self.hosts)
+        token = opts.pop("token", "")
+        if name == "remote":
+            return open_engine(
+                name, remote=dict(base_url=url, token=token, engine=opts["engine"])
+            )
+        if name == "hindsight":
+            return open_engine(
+                name, base_url=url, api_key=token or None, timeout=600, max_attempts=1
+            )
+        if name == "everos":
+            return open_engine(
+                name,
+                base_url=url,
+                headers={"Authorization": "Bearer " + token} if token else {},
+            )
+        if name == "http":
+            return JsonSearch(url=url, token=token, allowed_hosts=self.hosts, **opts)
+        raise ValueError("Unknown engine")
+
+    def _connect(self, name, values, hybrid, *, save, staged=False):
+        card = self.cards[name]
+        fields = {v["name"]: v for v in card["fields"]}
+        if (
+            self._closed
+            or card.get("disabled")
+            or not isinstance(values, dict)
+            or set(values) - fields.keys()
+            or type(hybrid) is not bool
+            or (hybrid and name == "cma")
+        ):
+            raise ValueError("Invalid settings")
+        options = {k: values.get(k, f["default"]) for k, f in fields.items()}
+        for k, v in options.items():
+            if (
+                not isinstance(v, str)
+                or len(v) > 4096
+                or (fields[k]["required"] and not v.strip())
+            ):
+                raise ValueError("Missing or invalid value")
+        profile = {
+            "values": {k: v for k, v in options.items() if not fields[k]["secret"]},
+            "secret": any(fields[k]["secret"] and v for k, v in options.items()),
+            "pin": self._pin(name),
+        }
+        with ExitStack() as pending:
+            native = self._open(name, options.copy())
+            if callable(getattr(native, "close", None)):
+                pending.callback(native.close)
+            if hasattr(native, "validate_scope"):
+                native.validate_scope(*self._scope)
+            routes = dict(self._routes)
+            if name == "cma":
+                key = "cma/local"
+                routes[key] = Route(native)
+            else:
+                writable = "add" in getattr(native, "supported_operations", ("add",))
+                routes[name + "/native"] = Route(native, writable=writable)
+                routes[name + "/cma"] = Route(HybridEngine(native), writable=writable)
+                key = name + ("/cma" if hybrid else "/native")
+                if save or staged:
+                    probe = native.search(
+                        "OpenCMA connection check",
+                        user_id=self._scope[0],
+                        thread_id=self._scope[1],
+                        limit=1,
+                    )
+                    checked_page(probe, name, self._scope, 1)
+            if staged:
+                return (
+                    key,
+                    profile,
+                    {k: v for k, v in routes.items() if k.startswith(name + "/")},
+                    pending.pop_all(),
+                )
+            profiles = {**self._profiles, name: profile}
+            if save:
+                self._save(profiles, key)
+            previous = self._stacks.get(name)
+            self._stacks[name] = pending.pop_all()
+            self._routes = MappingProxyType(routes)
+            self._profiles = profiles
+            self._default = key
+            self._warnings = [x for x in self._warnings if x != name]
+            if previous:
+                previous.close()
+
+    def configure(self, name, values, hybrid=False):
+        with self._guard:
+            self._connect(name, values, hybrid, save=True)
+            return self.state()
+
+    def connect_many(self, sources, hybrid=False):
+        """Validate new sources together before committing the workspace change."""
+        with self._guard, ExitStack() as temp:
+            if (
+                not isinstance(sources, dict)
+                or not 1 <= len(sources) <= 12
+                or set(sources) & self._stacks.keys()
+            ):
+                raise ValueError("Select new providers only")
+            routes = dict(self._routes)
+            profiles = dict(self._profiles)
+            stacks = {}
+            default = None
+            for name, values in sources.items():
+                key, profile, pair, stack = self._connect(
+                    name, values, hybrid, save=False, staged=True
+                )
+                temp.callback(stack.close)
+                stacks[name] = stack
+                routes.update(pair)
+                profiles[name] = profile
+                default = default or key
+            self._save(profiles, default)
+            temp.pop_all()
+            self._stacks.update(stacks)
+            self._profiles = profiles
+            self._routes = MappingProxyType(routes)
+            self._default = default
+            self._warnings = [n for n in self._warnings if n not in stacks]
+            return self.state()
+
+    def select(self, key):
+        with self._guard:
+            if key not in self._routes or self._closed:
+                raise ValueError("Unavailable route")
+            self._save(self._profiles, key)
+            self._default = key
+            return self.state()
+
+    def disconnect(self, name):
+        with self._guard:
+            if name == "cma" or name not in self._profiles:
+                raise ValueError("Cannot detach provider")
+            profiles = {k: v for k, v in self._profiles.items() if k != name}
+            routes = {
+                k: v for k, v in self._routes.items() if not k.startswith(name + "/")
+            }
+            default = self._default if self._default in routes else None
+            self._save(profiles, default)
+            self._profiles = profiles
+            self._routes = MappingProxyType(routes)
+            self._default = default
+            self._warnings = [x for x in self._warnings if x != name]
+            if name in self._stacks:
+                self._stacks.pop(name).close()
+            return self.state()
+
+    def state(self):
+        with self._guard:
+            return dict(
+                cards=list(self.cards.values()),
+                profiles={
+                    k: v["values"]
+                    for k, v in self._profiles.items()
+                    if k in self.cards and self._pin(k) == v["pin"]
+                },
+                reconnect=list(self._warnings),
+                user=self._scope[0],
+                thread=self._scope[1],
+                **self.catalog(),
+            )
+
+    def catalog(self):
+        with self._guard:
+            return super().catalog()
+
+    def _run(self, *args, **kwargs):
+        with self._guard:
+            if self._closed:
+                raise RuntimeError("Closed studio")
+            return super()._run(*args, **kwargs)
+
+    def close(self):
+        with self._guard:
+            self._closed = True
+            while self._stacks:
+                self._stacks.popitem()[1].close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

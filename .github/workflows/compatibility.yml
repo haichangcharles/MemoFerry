@@ -56,6 +56,7 @@ jobs:
           python -m playwright install --with-deps chromium --only-shell
           python examples/verify_ui.py
           python examples/verify_router_ui.py
+          python examples/verify_studio.py
   native:
     runs-on: ubuntu-latest
     timeout-minutes: 15

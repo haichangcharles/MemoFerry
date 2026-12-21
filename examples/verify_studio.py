@@ -1,0 +1,173 @@
+"""Browser acceptance test. --live reads three pre-seeded, disposable Atlas stores."""
+
+import argparse
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(page, url, token, services):
+    page.set_default_timeout(30000)
+    page.goto(url + "/#" + token)
+    expect(page.locator("#workspace")).to_be_visible()
+    assert "#" not in page.url
+    assert page.evaluate("localStorage.length+sessionStorage.length") == 0
+    page.locator("[data-provider=otter] button.primary").click()
+    expect(page.locator("#route")).to_have_text("otter/native")
+    page.locator("#save summary").click()
+    page.fill("#text", "Atlas black <b>literal</b>")
+    page.locator("#write button").click()
+    expect(page.locator("#notice")).to_contain_text("接受")
+    page.fill("#query", "Atlas")
+
+    def search(route):
+        expect(page.locator("#route")).to_have_text(route)
+        page.click("#submit")
+        expect(page.locator("#receipt")).to_contain_text(route, timeout=30000)
+        evidence = page.inner_text("#evidence")
+        assert "black" in evidence.casefold(), (route, evidence[:100])
+        assert page.locator("#evidence b").count() == 0
+        receipt = json.loads(page.locator("#trace").text_content())
+        assert len(receipt["attempts"]) == 1 and receipt["engine"] == route
+        print(
+            page.viewport_size["width"], route, page.inner_text("#receipt"), flush=True
+        )
+
+    search("otter/native")
+    page.click("#hybrid")
+    search("otter/cma")
+    for name, settings in services.items():
+        page.locator(f"[data-provider={name}] button.primary").click()
+        for key, value in settings.items():
+            page.locator(f"#settings input[name={key}]").fill(value)
+        page.click("#connect")
+        expect(page.locator("#modal")).not_to_be_visible(timeout=30000)
+        search(name + "/native")
+        page.click("#hybrid")
+        search(name + "/cma")
+    for name in services:
+        page.locator(f"[data-name={name}]").click()
+        search(name + "/native")
+    if services:
+        for name in services:
+            card = page.locator(f"[data-provider={name}]")
+            card.get_by_role("button", name="断开").click()
+            expect(card.locator("button.primary")).to_be_visible()
+        page.click("#batch")
+        for name, settings in services.items():
+            pick = page.locator(f"[data-pick={name}]")
+            pick.check()
+            group = pick.locator("xpath=../following-sibling::div[1]")
+            for key, value in settings.items():
+                group.locator(f"input[name={key}]").fill(value)
+        page.check("#mix")
+        page.click("#connect")
+        expect(page.locator("#modal")).not_to_be_visible(timeout=30000)
+        search("hindsight/cma")
+        for name in ("everos", "memcog"):
+            page.locator(f"[data-name={name}]").click()
+            expect(page.locator("#route")).to_have_text(name + "/native")
+            page.click("#hybrid")
+            search(name + "/cma")
+    width = page.viewport_size["width"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.click("#logout")
+    assert not page.text_content("#evidence")
+    print("Studio passed", width, flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--python", default=sys.executable)
+    p.add_argument("--browser")
+    p.add_argument("--live", action="store_true")
+    p.add_argument("--root", type=Path)
+    p.add_argument("--memcog", type=Path)
+    p.add_argument("--hindsight")
+    p.add_argument("--everos")
+    p.add_argument("--user", default="iris")
+    p.add_argument("--thread", default="launch")
+    args = p.parse_args()
+    if args.live and not all([args.root, args.memcog, args.hindsight, args.everos]):
+        p.error("Supply root, memcog, hindsight and everos for seeded checks")
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(executable_path=args.browser, headless=True)
+        for width in [1230] if args.live else [1230, 360]:
+            with tempfile.TemporaryDirectory() as d, socket.socket() as sock:
+                token = secrets.token_urlsafe(32)
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+                sock.close()
+                root = Path(d)
+                services = {}
+                extra = []
+                if args.live:
+                    root = args.root
+                    extra = ["--memcog", str(args.memcog)]
+                    services = {
+                        "hindsight": {"url": args.hindsight},
+                        "everos": {"url": args.everos},
+                        "memcog": {},
+                    }
+                url = f"http://127.0.0.1:{port}"
+                server = subprocess.Popen(
+                    [
+                        args.python,
+                        "-m",
+                        "cma.pdk",
+                        "studio",
+                        "--root",
+                        str(root),
+                        "--user",
+                        args.user,
+                        "--thread",
+                        args.thread,
+                        "--no-browser",
+                        "--port",
+                        str(port),
+                        *extra,
+                    ],
+                    env={**os.environ, "OPENCMA_STUDIO_TOKEN": token},
+                )
+                try:
+                    opener = urllib.request.build_opener(
+                        urllib.request.ProxyHandler({})
+                    )
+                    for _ in range(150):
+                        try:
+                            with opener.open(url, timeout=1):
+                                break
+                        except OSError:
+                            if server.poll() is not None:
+                                raise RuntimeError("Studio failed to start") from None
+                            time.sleep(0.1)
+                    page = browser.new_page(viewport=dict(width=width, height=860))
+                    page.on("pageerror", lambda e: print("Page error", e))
+                    try:
+                        exercise(page, url, token, services)
+                    except Exception:
+                        print(
+                            "Status",
+                            page.text_content("#notice"),
+                            page.text_content("#err"),
+                        )
+                        raise
+                    finally:
+                        page.close()
+                finally:
+                    server.terminate()
+                    server.wait(timeout=20)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

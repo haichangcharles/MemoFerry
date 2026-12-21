@@ -9,7 +9,7 @@ from .backends import namespace
 from .engines import Component, _ranking
 from .lifecycle import identifier
 from .native import _check_limit, _scope
-from .provider_api import checked_page, provider_name
+from .provider_api import checked_page, current_rows, provider_name
 
 PREFIX = "external.v1:"
 
@@ -33,7 +33,7 @@ def _live(backend, source, query, user, thread, limit):
     page = backend.search(query, user_id=user, thread_id=thread, limit=limit)
     rows = checked_page(page, source["provider"], (user, thread), limit)["results"]
     result = {}
-    for row in rows:
+    for row in current_rows(rows):
         meta = dict(source, id=identifier(row["id"]), namespace=namespace(user, thread))
         key = _key(meta)
         text = row["memory"]

@@ -131,6 +131,31 @@ def checked_page(page, name, scope, limit):
     return dict(page, results=clean)
 
 
+def current_rows(rows):
+    """Apply provider-declared version relations only inside this checked scope."""
+    from graphlib import CycleError, TopologicalSorter
+
+    hidden = set()
+    graph = TopologicalSorter()
+    for row in rows:
+        old = row.get("supersedes", [])
+        inactive = row.get("inactive", False)
+        if type(inactive) is not bool or not isinstance(old, list) or len(old) > 128:
+            raise ValueError("Invalid provider lifecycle flags")
+        refs = [identifier(k) for k in old]
+        if len(refs) != len(set(refs)):
+            raise ValueError("Duplicate version edge")
+        graph.add(row["id"], *refs)
+        hidden.update(refs)
+        if inactive:
+            hidden.add(row["id"])
+    try:
+        graph.prepare()
+    except CycleError as exc:
+        raise ValueError("Cyclic provider version graph") from exc
+    return [row for row in rows if row["id"] not in hidden]
+
+
 class NativeProvider:
     """A validated instance. Only explicitly declared methods are exposed."""
 
@@ -288,6 +313,9 @@ class HybridEngine:
             self.native.search(query, limit=k, **s), self.name, scope, k
         )
 
+        total = len(page["results"])
+        page["results"] = current_rows(page["results"])
+
         class Snapshot:
             name = self.name
 
@@ -311,7 +339,8 @@ class HybridEngine:
                 out,
                 results=rows,
                 usage=page.get("usage"),
-                source_count=len(page["results"]),
+                source_count=total,
+                excluded_count=total - len(page["results"]),
             )
 
     def close(self):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opencma-otter"
-version = "0.1.0"
+version = "0.2.0"
 description = "otter memory provider for OpenCMAmemory"
 requires-python = ">=3.10"
 dependencies = ["context-map-agent>=0.23.0.dev1,<1"]

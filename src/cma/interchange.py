@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from .client import Memory
 from .lifecycle import identifier
 from .native import _check_limit, _scope
-from .provider_api import checked_page, provider_name
+from .provider_api import checked_page, current_rows, provider_name
 
 
 @dataclass(frozen=True)
@@ -153,7 +153,7 @@ def export_facts(
     else:
         name = provider_name(source.name)
         page = source.get_all(**kw) if query is None else source.search(query, **kw)
-    rows = checked_page(page, name, scope, limit)["results"]
+    rows = current_rows(checked_page(page, name, scope, limit)["results"])
     for row in rows:
         for group in (row, row.get("metadata") or {}):
             if (

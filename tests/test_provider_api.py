@@ -113,3 +113,21 @@ class Providers(unittest.TestCase):
             ep.load.assert_not_called()
             self.assertIs(load_provider("demo", **pin), self.spec)
             self.assertRaises(ValueError, load_provider, "demo", **pin, revision="2")
+
+    def test_version_chain_order_and_explicit_lifecycle(self):
+        from cma.provider_api import current_rows
+
+        rows = [
+            dict(id="r2", supersedes=["r1"]),
+            dict(id="r1"),
+            dict(id="r3", supersedes=["r2"]),
+        ]
+        self.assertEqual(current_rows(rows[::-1]), [rows[-1]])
+        self.assertEqual(current_rows(rows), [rows[-1]])
+        self.assertEqual(current_rows([dict(id="stale", inactive=True)]), [])
+        self.assertRaises(
+            ValueError,
+            current_rows,
+            [dict(id="x", supersedes=["y"]), dict(id="y", supersedes=["x"])],
+        )
+        self.assertRaises(ValueError, current_rows, [dict(id="x", inactive=1)])

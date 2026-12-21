@@ -142,6 +142,7 @@ class Memory(PlanRuntime):
         embeddings=None,
         semantic_window=64,
         vector_index=None,
+        record_reads=False,
         link_replies=True,
     ):
         self._writers = {}
@@ -175,6 +176,9 @@ class Memory(PlanRuntime):
                 raise ValueError(
                     "Persistent vectors require embeddings and a window up to 512"
                 )
+        if type(record_reads) is not bool:
+            raise TypeError("record_reads must be a boolean")
+        self._record_reads = record_reads
         self._vector_index = vector_index
         self._store = (
             storage.open() if isinstance(storage, PostgresStorage) else Store(storage)
@@ -636,6 +640,7 @@ class Memory(PlanRuntime):
     ):
         """Project one scoped snapshot. Reader overrides apply only to this call."""
         self._trace.set(None)
+        started = time.perf_counter()
         selected = self._policy if policy is None else self._resolve(policy)
         if fallback_policy is not None:
             fallback_policy = self._resolve(fallback_policy)
@@ -664,6 +669,33 @@ class Memory(PlanRuntime):
             # Do not include the plugin exception message, which can contain text.
             result, trace = self._project(fallback_policy, snapshot)
             trace.update(fallback_from=selected, fallback_error=type(exc).__name__)
+        if self._record_reads:
+            from .plans import _event
+
+            trace["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 3)
+            event = {
+                k: trace[k]
+                for k in (
+                    "policy",
+                    "backend",
+                    "unit",
+                    "budget",
+                    "token_count",
+                    "elapsed_ms",
+                    "ranked_ids",
+                    "revisions",
+                    "fallback_from",
+                    "reader_revision",
+                    "decisions",
+                )
+                if k in trace
+            }
+            with self._store.transaction(True) as db:
+                trace["event_id"] = _event(
+                    db,
+                    _scope(user_id, thread_id, filters),
+                    dict(action="read", **event),
+                )
         self._trace.set(trace)
         return result
 

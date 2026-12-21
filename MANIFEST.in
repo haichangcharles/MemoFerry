@@ -3,7 +3,7 @@ include README.md CHANGELOG.md
 recursive-include examples *.py *.toml *.json *.mjs
 prune examples/reader_plugin/build
 recursive-include tests *.py
-recursive-include docs *.md
+recursive-include docs *.md *.png
 prune examples/writer_plugin/build
 include Dockerfile .dockerignore compose.yaml
 prune examples/engine_plugin/build

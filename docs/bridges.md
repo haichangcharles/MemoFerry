@@ -54,4 +54,6 @@ Run `cma-provider doctor --project /path/to/project` for a local JSON report or 
 
 The check reads six known project paths. It recognizes .mcp.json, .cursor/mcp.json, .vscode/mcp.json, .claude/settings.json, .claude/settings.local.json and .codex/config.toml. TOML requires Python 3.11+. Links, unreadable configurations and files over 1 MiB are reported as unverified. The check looks for memory-related names, repeated server command or URL configurations and multiple hooks on one event. It ignores server authentication fields. Different accounts can have the same command. A wrapper with an unrelated name may be missed. Repetition across clients is only a review hint. A count of zero does not guarantee a clean environment.
 
+The CLI and scan operation are read-only. Studio also provides a separate operator-confirmed [repair action](verification-0.27.md) for a narrow subset of duplicate hooks.
+
 The summary omits commands, endpoint values, environment values and file contents. It does not enumerate running processes, prove duplicate execution, modify configurations or stop independent services. Re-run after changes. Disconnect routes before uninstalling a bridge. Dropping versions keeps author files and stored notes.

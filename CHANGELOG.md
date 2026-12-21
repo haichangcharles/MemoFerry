@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+- Add Studio Memory Doctor with local folder selection, duplicate submission confirmation, rescan and reversible cleanup of exact same-group Claude hook commands.
+- Build reviewed local CMA, Otter and pinned agmem copies with readback verification. Restore the source route, reopen the copy, or bring newly added and changed CMA and Otter notes into another reviewed copy.
+- Add scoped handoffs with revocable one-use tickets and per-recipient progress, including a loopback CLI.
+- Preserve the managed memory schema and provider API. Older Studio versions can discard the new route index when saving. Back up the entire closed workspace before downgrading. See [scope and evidence](docs/verification-0.27.md).
+
 ## 0.26.0
 
 - Add reviewed single-bank PMM v1 file interchange for local CMA, with import preview, explicit scope acceptance, source tracking, conflict refusal and transaction rollback.

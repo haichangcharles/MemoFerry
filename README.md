@@ -2,7 +2,7 @@
 
 **One API for memory and context engines.** Route each request to a native provider or combine its retrieval with CMA's version tracking, lifecycle rules and context compiler. Run the router inside an application or behind your own HTTP gateway. The default local engine runs offline.
 
-[PMM file exchange](docs/verification-0.26.md) · [Offline bridges and coding agents](docs/bridges.md) · [0.25 verification](docs/verification-0.25.md) · [Studio guide · 中文](docs/studio.md) · [Browser and provider checks](docs/verification-0.24.md) · [Public catalog](src/cma/catalog.json)
+[Studio 0.27 walkthrough and checks](docs/verification-0.27.md) · [PMM file exchange](docs/verification-0.26.md) · [Offline bridges and coding agents](docs/bridges.md) · [0.25 verification](docs/verification-0.25.md) · [Studio guide · 中文](docs/studio.md) · [Browser and provider checks](docs/verification-0.24.md) · [Public catalog](src/cma/catalog.json)
 
 ## Open Studio
 
@@ -14,6 +14,9 @@ python3 start_studio.py
 
 The launcher prepares a project-local environment and opens the browser. Activate **Otter** to try local memory, write a note, search it, then switch **CMA 混合** on. Compare the two views of one store without copying data. Choose **批量接入** to connect several sources together.
 
+- Check for repeated submissions with Memory Doctor. Inspect a project using the desktop folder picker or start with `python3 start_studio.py --project /path/to/project`. Approve or undo a duplicate hook repair while Studio is running.
+- Preview two sources, select a single value for each disputed key and switch to a verified local copy. Switch back or reopen the copy at any time while its storage and provider remain available. For CMA and Otter, review additions separately before combining them with the original in another copy.
+- Delegate selected local notes through a ten-minute, single-use handoff. The recipient needs the ticket and label. Keep the Studio operator token private.
 - Import and export a [single OpenMem PMM v1 bank](docs/verification-0.26.md) from CMA's migration panel. Review scope, conflicts, excluded items and lost metadata before moving current text.
 - Filter by local trial, existing service, local sources or connected engines. On Linux with working namespaces and bubblewrap, try the reviewed agmem preset. Give an agent an [isolated proposal workspace](docs/bridges.md) for another Python source package. Run `cma-provider doctor --project .` to inspect project-level memory integrations without modifying them.
 - Hindsight and EverMemOS require running services. Add the address and credentials as needed. MemCog supports a pinned checkout from the UI with Git and Python 3.12+ on macOS or Linux. Model-backed writes require a local inference endpoint.
@@ -22,7 +25,7 @@ The launcher prepares a project-local environment and opens the browser. Activat
 
 [Install a provider](docs/provider-guide.md) · [Router API](docs/router.md) · [Provider tests](docs/verification-0.23.md) · [中文说明](docs/zh.md)
 
-## Install 0.26.0
+## Install 0.27.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -37,7 +40,7 @@ python examples/router.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.26.0/context_map_agent-0.26.0-py3-none-any.whl) · [Source distribution](packages/0.26.0/context_map_agent-0.26.0.tar.gz) · [Hashes](packages/0.26.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.27.0/context_map_agent-0.27.0-py3-none-any.whl) · [Source distribution](packages/0.27.0/context_map_agent-0.27.0.tar.gz) · [Hashes](packages/0.27.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 

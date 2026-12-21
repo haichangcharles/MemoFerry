@@ -1,4 +1,6 @@
-# OpenCMAmemory Studio 0.24
+# OpenCMAmemory Studio 0.27
+
+[查看图解和验证记录](verification-0.27.md) · Memory Doctor、可回退迁移与跨 Agent 交接。
 
 在一个本地界面管理记忆引擎。已有引擎先选卡片，新服务先试字段映射。演示可以全程离线。
 

@@ -38,3 +38,9 @@ The server uses record_reads=True. Each successful read stores the policy, selec
 ## MCP
 
 Configure the local MCP host to launch cma-mcp from the same environment. Set OPENCMA_USER, OPENCMA_THREADS (comma-separated), and OPENCMA_DB. Read-only tools are list_threads, recall and context_map. OPENCMA_WRITE=1 additionally enables remember, preview_plan and apply_plan. Grant write access only to trusted hosts. No HTTP key is used by the stdio process. Each process is bound to the identity and threads provided at startup.
+
+## Context Map
+
+Open http://127.0.0.1:8765/ in the browser. Enter the assigned token in the page, never in the URL. The page keeps the token in memory, does not use third-party scripts or remote fonts, and loads only the threads authorized by the service. Signing out clears the page. A read-only grant can inspect states and run a query. With write access, create or resume an authorized thread, add keyed facts, revise a fact, or pause a node. Check the exact JSON proposal and confirm to apply. Decisions and feedback appear in the event panel.
+
+The graph shows revision identifiers and links. For privacy it does not display the entire text archive. The search panel shows the bounded reader excerpt. A candidate label is a rank, not a claim that all its text reached a model. To rerun the smoke test with a temporary database, install Playwright and Chromium and run python examples/verify_ui.py. Pass --browser for a local Chromium executable and --python for a separate server interpreter if needed.

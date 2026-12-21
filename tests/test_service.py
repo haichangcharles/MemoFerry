@@ -48,6 +48,13 @@ class Service(unittest.TestCase):
         k1, k2 = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         r, w = ({"Authorization": "Bearer " + k} for k in (k1, k2))
         with TestClient(create_app(self.m, {k1: self.read, k2: self.write})) as client:
+            home = client.get("/")
+            self.assertIn("Context Map", home.text)
+            self.assertIn(
+                "frame-ancestors 'none'", home.headers["content-security-policy"]
+            )
+            self.assertNotIn(k1, home.text)
+            self.assertNotIn("poster secret", home.text)
             url = "/v1/threads/poster/"
             self.assertEqual(client.get(url + "map").status_code, 401)
             self.assertEqual(

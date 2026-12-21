@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Context Map · OpenCMAmemory</title>
+<style>
+:root{--ink:#182f34;--green:#07695b;--dim:#586c72;--line:#d9e2de;--muted:#f3f6f4;--hot:#ae502c}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f4f6f5;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#102f32;color:white;padding:17px max(5%,calc((100% - 1240px)/2));display:flex;align-items:center;gap:14px}header strong{font-size:19px;letter-spacing:-.6px}header span{color:#bce0da;font-size:13px}header button{margin-left:auto;background:#274549;color:white}
+main{width:min(90%,1240px);margin:30px auto 70px}button,input,select{font:inherit;border-radius:8px;padding:9px 14px;border:1px solid var(--line);background:white;color:var(--ink);min-width:0}button{cursor:pointer;font-size:14px;font-weight:550}button:hover{border-color:var(--green);box-shadow:0 1px 3px #092a2014}button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--green);color:white;border-color:transparent}input{flex:1}h1{font-size:28px;letter-spacing:-1px;margin:5px 0}h2{font-size:17px;margin:0 0 14px}p{margin:8px 0 14px;color:var(--dim)}small,.minor{color:var(--dim);font-size:13px}.tag{font:600 11px ui-monospace,monospace;letter-spacing:1.7px;text-transform:uppercase;color:var(--green)}
+.panel,dialog{padding:22px;background:white;border:1px solid var(--line);border-radius:15px;min-width:0;box-shadow:0 3px 7px #0b241404}
+#login{max-width:460px;margin:13vh auto;padding:36px}#login input,#login button{width:100%;margin-top:12px}
+.flex,form{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(315px,1fr);gap:18px;margin-top:18px}
+aside{display:flex;flex-direction:column;gap:16px}.bar{margin-top:20px}
+.badge{font-size:12px;border-radius:6px;background:#e0f3eb;color:#006653;padding:3px 8px;white-space:nowrap}
+.off{background:#edf0f1;color:#5c6c73}.hit{background:#e3ecff;color:#174d99}
+#nodes{position:relative;max-height:580px;overflow:auto;isolation:isolate;margin:12px -6px}
+#nodes svg{position:absolute;top:0;left:0;pointer-events:none;z-index:-1}
+.node{display:flex;align-items:center;gap:10px;width:calc(100% - 64px);margin:0 0 10px 58px;padding:12px;text-align:left;background:#fbfcfb;min-height:70px}
+.node.selected{border-color:#0d8874;background:#f0faf5}.node b{overflow-wrap:anywhere;display:block}.dot{width:9px;height:9px;background:#14816b;border-radius:50%;flex:none}.dot.inactive{background:#a3afb5}
+code,pre{font:13px/1.65 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}pre{background:var(--muted);padding:12px;border-radius:8px;max-height:250px;overflow:auto}
+#events{max-height:310px;overflow:auto}article{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#note{position:sticky;top:10px;z-index:2;padding:10px 15px;border-radius:8px;background:#fcece4;color:var(--hot);overflow-wrap:anywhere}
+dialog{color:var(--ink);width:min(92%,510px);padding:26px}dialog::backdrop{background:#0e282866}
+[hidden]{display:none!important}#selection{border-top:1px solid var(--line);padding-top:14px;margin-top:10px;overflow-wrap:anywhere}
+@media(max-width:800px){.grid{grid-template-columns:1fr}main{margin-top:16px;width:94%}.panel{padding:16px}header span{display:none}input{width:100%}.node{gap:6px}.node small{font-size:11px}.push{margin-left:0}#login{margin-top:8vh;padding:24px}}
+</style></head><body>
+<header><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 6V26M7 16H18Q25 16 25 9V6" fill="none" stroke="#9ce3c7" stroke-width="2.5"/><g fill="#c3f2e0"><circle cx="7" cy="6" r="4"/><circle cx="7" cy="26" r="4"/><circle cx="25" cy="6" r="4"/></g></svg><strong>OpenCMAmemory</strong><span>Context Map</span><button id="logout" hidden>退出</button></header>
+<main>
+<div role="alert" id="note" hidden></div>
+<section class="panel" id="login"><div class="tag">Context Map</div><h1>查看记忆如何变化</h1><p>输入此服务分配的访问令牌。令牌仅在当前页面内存中使用。</p>
+<form id="auth"><input type="password" id="token" required autocomplete="off" placeholder="访问令牌" aria-label="访问令牌"><button class="primary">连接记忆库</button></form></section>
+<div id="workspace" hidden>
+<div class="flex"><div><div class="tag">Context Map</div><h1>上下文地图</h1></div><button id="refresh" class="push">刷新</button></div>
+<div class="flex bar"><label for="thread">当前线程</label><select id="thread"></select><span id="status" class="badge"></span><button id="toggle" class="push"></button><button id="add" class="primary">新增记忆</button></div>
+<div class="grid">
+<div class="panel"><div class="flex"><h2>记忆与版本</h2><small class="push" id="stats"></small></div>
+<div class="minor">实线表示依赖或回复，虚线表示修订或引用。点击节点查看详情。</div>
+<div id="nodes"></div><div id="selection"></div></div>
+<aside><section class="panel"><h2>本次检索</h2>
+<form id="search"><input id="query" placeholder="输入问题" aria-label="检索问题" required><button class="primary">检索</button></form>
+<div id="answer"><p>检索后可查看实际上下文和候选排名。</p></div>
+</section><section class="panel"><h2>决策记录</h2><div id="events"></div></section></aside>
+</div></div>
+<dialog id="editor"><h2 id="editTitle"></h2><form id="fact"><input id="key" placeholder="记忆键，例如 poster.color" aria-label="记忆键" required><input id="value" placeholder="新内容" aria-label="新内容" required><button type="button" id="cancelEdit">取消</button><button class="primary">预览</button></form></dialog>
+<dialog id="confirm"><h2>确认变更</h2><p>请核对目标线程和操作。预览后数据若有更新，需要重新确认。</p><pre id="preview"></pre><div class="flex"><button id="cancelPlan">取消</button><button class="primary push" id="commit">确认执行</button></div></dialog>
+</main>
+<script>
+const $=id=>document.getElementById(id), el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+let bearer='',canWrite=false,map=null,chosen=null,approval=null,rank=[],epoch=0;
+const path=()=>'/v1/threads/'+encodeURIComponent($('thread').value);
+const report=err=>{$('note').hidden=false;$('note').textContent=err.message};
+async function api(url,data){
+ const r=await fetch(url,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});
+ if(!r.ok)throw Error(({401:'令牌无效，请检查后重新输入。',403:'当前权限不足。',409:'记录已变更或操作无效，请刷新后重试。',422:'请核对输入内容。'})[r.status]||'请求失败，请检查服务。');
+ return r.json()
+}
+function bind(id,type,fn){$(id).addEventListener(type,async e=>{e.preventDefault();$('note').hidden=true;try{await fn(e)}catch(err){report(err)}})}
+function button(label,fn){const b=el('button',label);b.onclick=()=>Promise.resolve(fn()).catch(report);return b}
+function showEvents(events){
+ const box=$('events');box.replaceChildren();
+ for(const event of events){const d=event.details,line=el('article'),head=el('div',null,'flex');
+ head.append(el('code',d.action),el('small',new Date(event.timestamp).toLocaleTimeString(),'push'));line.append(head);
+ if(d.action==='read'){line.append(el('small',d.policy+' · '+d.token_count+' '+d.unit+' · '+d.elapsed_ms+' ms'));for(const c of d.decisions||[])line.append(el('div',c.action+' · '+c.id.slice(0,8)+' · '+c.reason,'minor'))}
+ else line.append(el('small',[d.actor,d.reason,d.rating,d.affected?.length!=null?'影响 '+d.affected.length+' 条':null].filter(x=>x!=null).join(' · ')));
+ box.append(line)}
+ if(!events.length)box.append(el('p','还没有操作记录。'))
+}
+function detail(){
+ const panel=$('selection');panel.replaceChildren();if(!chosen)return;
+ const n=chosen, latest=!map.nodes.some(o=>o.id===n.id&&o.revision>n.revision);
+ panel.append(el('b',n.key||n.role),el('p',n.id+' · v'+n.revision));
+ const links=map.edges.filter(e=>e.src===n.seq||e.dst===n.seq);
+ for(const l of links)panel.append(el('div','#'+l.src+' → #'+l.dst+' · '+l.kind,'minor'));
+ if(!latest)panel.append(el('p','已被更新。修改操作仅适用于最新版本。'));
+ if(!canWrite||!map.active||!latest)return;
+ const buttons=el('div',null,'flex'),inactive=map.states.some(r=>r.mid===n.id&&r.inactive);
+ if(n.active||inactive)buttons.append(button(inactive?'重新激活':'停用这条记忆',()=>plan({action:inactive?'REACTIVATE':'DEACTIVATE',source:{id:n.id,revision:n.revision}})));
+ if(n.key&&n.role==='user'&&!/^(auto\.|mem0:)/.test(n.key)&&n.active)buttons.append(button('修改内容',()=>edit(n)));
+ panel.append(buttons)
+}
+function draw(){
+ const box=$('nodes'),scroll=box.scrollTop,rows=new Map(),edges=[...map.edges],last=new Map();
+ box.replaceChildren();$('stats').textContent=map.nodes.filter(n=>n.active).length+' 条可用 · '+map.nodes.length+' 个版本';
+ for(const n of map.nodes){
+ const b=button('',()=>{chosen=n;draw()});b.className='node'+(chosen?.seq===n.seq?' selected':'');
+ const label=el('div');label.append(el('b',n.key||n.role),el('small','#'+n.seq+' · v'+n.revision+' · '+n.role));
+ const order=rank.findIndex(x=>x.id===n.id&&x.revision===n.revision);
+ b.append(el('span',null,'dot'+(n.active?'':' inactive')),label,el('span',order>=0?'候选 '+(order+1):n.active?'可用':'未启用','push badge'+(order>=0?' hit':n.active?'':' off')));
+ box.append(b);rows.set(n.seq,b);if(last.has(n.id))edges.push({src:last.get(n.id),dst:n.seq,kind:'revision'});last.set(n.id,n.seq)}
+ if(!map.nodes.length)box.append(el('p',map.active===null?'先创建这个线程。':'当前线程没有记忆。'));
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',60);svg.setAttribute('height',box.scrollHeight);
+ for(const [i,e] of edges.entries()){
+ const a=rows.get(e.src),b=rows.get(e.dst);if(!a||!b)continue;
+ const y=a.offsetTop+a.offsetHeight/2,z=b.offsetTop+b.offsetHeight/2,x=10+9*(i%4);
+ const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',`M58 ${y} H${x} V${z} H58 m-5 -4 l5 4 -5 4`);p.setAttribute('fill','none');p.setAttribute('stroke','#478779');p.setAttribute('stroke-width',1.6);
+ if(['revision','reference'].includes(e.kind))p.setAttribute('stroke-dasharray','4 3');svg.append(p)}
+ box.prepend(svg);box.scrollTop=scroll;detail()
+}
+async function refresh(){
+ const round=++epoch;map=null;rank=[];chosen=null;$('answer').replaceChildren();$('nodes').replaceChildren();$('selection').replaceChildren();$('events').replaceChildren();
+ $('add').hidden=$('toggle').hidden=true;$('query').value='';
+ const [g,events]=await Promise.all([api(path()+'/map'),api(path()+'/events')]);if(round!==epoch)return;
+ map=g;$('status').textContent=g.active===null?'待创建':g.active?'活动中':'已暂停';$('status').className='badge'+(g.active?'':' off');
+ $('toggle').textContent=g.active===null?'创建线程':g.active?'暂停线程':'恢复线程';
+ $('toggle').hidden=!canWrite;$('add').hidden=!canWrite||!g.active;
+ draw();showEvents(events)
+}
+async function plan(operation){
+ const round=epoch,body={plan:{operations:[{...operation,thread:$('thread').value}]}};
+ const pre=await api('/v1/plans/preview',body);if(round!==epoch)return;
+ approval={plan:pre.plan,token:pre.token};$('preview').textContent=JSON.stringify(pre.plan.operations,null,2);$('confirm').showModal()
+}
+function edit(n){
+ $('key').value=n?.key||'';$('key').readOnly=!!n;$('value').value='';
+ $('editTitle').textContent=n?'修改记忆':'新增记忆';$('fact').dataset.rev=n?.revision||0;$('editor').showModal()
+}
+bind('auth','submit',async()=>{bearer=$('token').value.trim();$('token').value='';const grant=await api('/v1/threads');canWrite=grant.write;$('thread').replaceChildren(...grant.threads.map(t=>new Option(t,t)));$('login').hidden=true;$('workspace').hidden=$('logout').hidden=false;await refresh()});
+bind('logout','click',()=>{bearer='';location.reload()});
+bind('toggle','click',()=>plan({action:map.active===null?'CREATE_THREAD':map.active?'DEACTIVATE_THREAD':'RESUME_THREAD'}));
+bind('add','click',()=>edit(null));bind('cancelEdit','click',()=>$('editor').close());
+bind('fact','submit',async()=>{const rev=Number($('fact').dataset.rev);$('editor').close();await plan({action:rev?'SUPERSEDE':'PUT',key:$('key').value,value:$('value').value,expected_revision:rev})});
+bind('cancelPlan','click',()=>$('confirm').close());
+bind('commit','click',async()=>{$('confirm').close();await api('/v1/plans/apply',approval);approval=null;await refresh()});
+bind('search','submit',async()=>{
+ const round=epoch,answer=await api(path()+'/search',{query:$('query').value});if(round!==epoch||!map)return;
+ rank=answer.trace.ranked_ids.map(id=>({id,revision:answer.trace.revisions[id]}));draw();
+ const a=$('answer');a.replaceChildren(el('pre',answer.context||'无匹配内容'),el('small',answer.trace.policy+' · '+answer.trace.token_count+' '+answer.trace.unit));
+ if(canWrite&&answer.trace.event_id){const row=el('div',null,'flex');for(const [name,rating] of [['有帮助',1],['有误',-1]])row.append(button(name,async()=>{if(round!==epoch)return;await api(path()+'/feedback/'+answer.trace.event_id,{rating});row.replaceChildren(el('small','已记录反馈'))}));a.append(row)}
+ const events=await api(path()+'/events');if(round===epoch)showEvents(events)
+});
+bind('thread','change',refresh);bind('refresh','click',refresh);
+window.addEventListener('resize',()=>{if(map)draw()})
+</script></body></html>

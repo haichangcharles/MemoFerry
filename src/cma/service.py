@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -108,6 +108,16 @@ def create_app(memory, grants, *, close=False):
         return JSONResponse(
             {"error": "Invalid input or stale state. Refresh and preview again."},
             status_code=409,
+        )
+
+    @app.get("/", response_class=HTMLResponse)
+    def context_map():
+        return HTMLResponse(
+            Path(__file__).with_name("map.html").read_text(encoding="utf-8"),
+            headers={
+                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                "Referrer-Policy": "no-referrer",
+            },
         )
 
     @app.get("/health")

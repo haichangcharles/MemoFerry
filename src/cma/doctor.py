@@ -84,7 +84,11 @@ def _inspect(config):
                     command = action.get("command") or action.get("url")
                     if isinstance(command, str) and _NAMES.search(command):
                         hooks.append(
-                            (event, _signature(group.get("matcher")), command.strip())
+                            (
+                                event,
+                                _signature(group.get("matcher")),
+                                _signature(action),
+                            )
                         )
     return endpoints, hooks
 
@@ -224,6 +228,41 @@ def _actions(project, rel):
     return None
 
 
+def choose_folder():
+    """Ask the local desktop directly. Never accept an arbitrary web path."""
+    import subprocess
+    import sys
+
+    cmd = (
+        [
+            "/usr/bin/osascript",
+            "-e",
+            'POSIX path of (choose folder with prompt "OpenCMAmemory · 选择待检查的项目")',
+        ]
+        if sys.platform == "darwin"
+        else [
+            sys.executable,
+            "-I",
+            "-c",
+            "import tkinter as tk; from tkinter.filedialog import askdirectory; root=tk.Tk(); root.withdraw(); print(askdirectory(title='OpenCMAmemory',mustexist=True)); root.destroy()",
+        ]
+    )
+    try:
+        res = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+            check=True,
+        )
+        raw = res.stdout.decode().rstrip("\r\n")
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError("Desktop picker unavailable") from exc
+    if not raw or not Path(raw).is_absolute():
+        raise ValueError("No directory selected")
+    return Path(raw)
+
+
 class Doctor:
     """Project fixes are opt-in. Keep the previous bytes only in this process."""
 
@@ -273,6 +312,15 @@ class Doctor:
         else:
             self.undo.pop(rel)
 
+    def repeat_review(self, route, text):
+        from time import monotonic
+
+        key = (route.partition("/")[0], _digest(text.encode()))
+        ts = self.recent.get(key)
+        if ts is not None and monotonic() - ts <= 60:
+            return _digest(_signature([key, ts]).encode())
+        return None
+
     def record(self, route, text):
         from time import monotonic
 
@@ -291,6 +339,7 @@ class Doctor:
     def report(self, studio):
         bridges = doctor(studio.root)["bridges"]
         return dict(
+            project=self.project.name if self.project else None,
             repeats=dict(self.repeats),
             uncertain=dict(self.unconfirmed),
             retained=[

@@ -277,3 +277,59 @@ class Workspace(unittest.TestCase):
                 r = c.post("/v1/handoff", json={"agent": "Codex"})
                 self.assertEqual(r.status_code, code)
                 self.assertEqual(r.headers["cache-control"], "no-store")
+
+    def test_review_only_new_evidence_after_restart(self):
+        s = self.s
+        case = self.seed()
+        out = s.migrate("apply", **self.approve(**case))
+        s.add("Atlas signed yesterday")
+        s.close()
+        self.s = s = self.new()
+        kw = dict(source=out["default"], target="otter/native", delta=True)
+        view = s.migrate("preview", **kw)
+        self.assertEqual(view["counts"], [1, 2])
+        incoming = [r["text"] for r in view["rows"] if "source" in r["sides"]]
+        self.assertEqual(incoming, ["Atlas signed yesterday"])
+        with self.assertRaises(ValueError):
+            s.migrate("preview", **dict(kw, target="cma/local"))
+        picked = dict(
+            kw,
+            approve=True,
+            selected=[r["ref"] for r in view["rows"]],
+            review_id=view["review_id"],
+        )
+        with self.assertRaises(ValueError):
+            s.migrate("apply", **dict(picked, delta=False))
+        new = s.migrate("apply", **picked)
+        self.assertEqual(len(s.get_all()["results"]), 3)
+        self.assertEqual(len(s.get_all(engine="otter/native")["results"]), 2)
+        self.assertEqual(
+            s.migrate("rollback", source=new["default"])["default"], out["default"]
+        )
+
+    def test_repeat_guard(self):
+        s = self.s
+        s.configure("otter", {})
+        s.submit("otter/native", "same")
+        s.select("otter/cma")
+        pending = s.submit("otter/cma", "same")["repeat_review"]
+        self.assertEqual(len(s.get_all(engine="otter/native")["results"]), 1)
+        done = s.submit("otter/cma", "same", pending)
+        self.assertTrue(done["routing"]["repeated_submission"])
+        self.assertIn("repeat_review", s.submit("otter/cma", "same", pending))
+        self.assertEqual(len(s.get_all(engine="otter/native")["results"]), 2)
+        s.select("cma/local")
+        with self.assertRaises(ValueError):
+            s.submit("otter/cma", "same")
+
+    def test_choose_local_project(self):
+        from unittest.mock import patch
+
+        with (
+            Studio(self.path / "chooser") as s,
+            patch("cma.doctor.choose_folder", return_value=self.path),
+        ):
+            self.assertIsNone(s.state()["project_check"])
+            self.assertEqual(s.choose_project()["project_check"]["repeated_hooks"], 2)
+            with self.assertRaises(ValueError):
+                s.choose_project()

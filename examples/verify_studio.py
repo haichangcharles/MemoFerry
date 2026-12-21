@@ -131,7 +131,9 @@ def exercise(page, url, token, services, agmem=False):
         card = page.locator("[data-provider=agmem]")
         card.locator("button.primary").click()
         expect(page.locator("#route")).to_have_text("agmem/native", timeout=130000)
-        for _ in range(2):
+        for i in range(2):
+            if i:
+                page.once("dialog", lambda d: d.accept())
             page.locator("#save summary").click()
             page.fill("#text", "Atlas black with agmem")
             page.locator("#write button").click()
@@ -208,7 +210,7 @@ def exercise_pmm(page):
     )
 
 
-def main(exercise=exercise):
+def main(exercise=exercise, *, with_python=False):
     p = argparse.ArgumentParser()
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--browser")
@@ -290,10 +292,10 @@ def main(exercise=exercise):
                     page = browser.new_page(viewport=dict(width=width, height=860))
                     page.on("pageerror", lambda e: print("Page error", e))
                     try:
-                        if args.agmem:
-                            exercise(page, url, token, services, agmem=True)
-                        else:
-                            exercise(page, url, token, services)
+                        options = {"python": args.python} if with_python else {}
+                        exercise(
+                            page, url, token, services, agmem=args.agmem, **options
+                        )
                     except Exception:
                         if not page.is_closed():
                             print(

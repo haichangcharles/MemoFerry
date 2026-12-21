@@ -129,7 +129,22 @@ def snapshot(s, route, query=""):
     )
 
 
-def plan(s, source, target, query=""):
+def _return_target(s, entry):
+    source = entry["source"]
+    if (
+        not entry.get("initial")
+        or source not in s._routes
+        or identity(s, source) != entry["origin"]
+    ):
+        return None
+    if source == "cma/local":
+        return source
+    if source in {"otter/native", "otter/cma"}:
+        return "otter/native"
+    return None
+
+
+def plan(s, source, target, query="", delta=False):
     if (
         source != s._default
         or target not in local_targets(s)
@@ -137,7 +152,14 @@ def plan(s, source, target, query=""):
     ):
         raise ValueError("Choose a connected target and the current source")
     query = query.strip()
+    if delta:
+        entry = s._trials.get(source.partition("/")[0])
+        if query or not entry or _return_target(s, entry) != target:
+            raise ValueError("Review the original connection without a filter")
     pages = [snapshot(s, route, query) for route in (source, target)]
+    if delta:
+        initial = set(entry["initial"])
+        pages[0]["rows"] = [r for r in pages[0]["rows"] if r["ref"] not in initial]
     items = {}
     for side, page in zip(("source", "target"), pages):
         for row in page["rows"]:
@@ -154,7 +176,7 @@ def plan(s, source, target, query=""):
         for r in items.values()
     ]
     return dict(
-        review_id=_digest([query, pages, len(s._trials)]),
+        review_id=_digest([source, delta, query, pages, len(s._trials)]),
         rows=rows,
         counts=[len(p["rows"]) for p in pages],
         excluded=sum(p["excluded"] for p in pages),
@@ -242,7 +264,7 @@ def _populate(client, scope, selected):
             raise ValueError("Readback mismatch")
 
 
-def apply(s, source, target, review_id, selected, query="", approve=False):
+def apply(s, source, target, review_id, selected, query="", approve=False, delta=False):
     if (
         approve is not True
         or not selected
@@ -250,7 +272,7 @@ def apply(s, source, target, review_id, selected, query="", approve=False):
         or len(set(selected)) != len(selected)
     ):
         raise ValueError("Confirm 1–64 unique facts")
-    preview = plan(s, source, target, query)
+    preview = plan(s, source, target, query, delta)
     if review_id != preview["review_id"]:
         raise ValueError("Changed snapshot")
     choices = [r for r in preview["rows"] if r["ref"] in selected]
@@ -272,6 +294,7 @@ def apply(s, source, target, review_id, selected, query="", approve=False):
         review=review_id,
         origins=[r["refs"] for r in choices],
         copied=len(choices),
+        delta=delta,
     )
     path = _location(s, name)
     path.mkdir(mode=0o700, parents=True)
@@ -279,7 +302,13 @@ def apply(s, source, target, review_id, selected, query="", approve=False):
         with ExitStack() as stack:
             client, routes = _open(s, name, entry, stack, create=True)
             _populate(client, s._scope, choices)
-            if plan(s, source, target, query)["review_id"] != review_id:
+            if provider in {"otter", "cma"}:
+                stamp = _digest([s._scope, name, entry["pin"]])
+                entry["initial"] = [
+                    _digest([stamp, key, text])
+                    for key, text in _facts(client, s._scope, "")[0]
+                ]
+            if plan(s, source, target, query, delta)["review_id"] != review_id:
                 raise ValueError("Changed during staging")
             trials = {**s._trials, name: entry}
             default = next(iter(routes))
@@ -311,6 +340,7 @@ def history(s):
                 route=name + ("/local" if t["target"] == "cma" else "/native"),
                 writes=s._trial_writes.get(name, 0),
                 available=connected,
+                return_target=_return_target(s, t),
                 can_return=source in s._routes and t["origin"] == identity(s, source),
             )
         )

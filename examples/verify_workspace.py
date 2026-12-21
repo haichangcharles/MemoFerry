@@ -4,8 +4,62 @@ from playwright.sync_api import expect
 from verify_studio import main
 
 
-def exercise(page, url, token, services, agmem=False):
-    assert not services
+def live(page, url, token, services):
+    """Pre-seed isolated banks with verify_backends, then try all three together."""
+    import re
+
+    page.set_default_timeout(40000)
+    page.goto(url + "/#" + token)
+    expect(page.locator("#workspace")).to_be_visible()
+    page.click("#batch")
+    for name, settings in services.items():
+        pick = page.locator(f"[data-pick={name}]")
+        pick.check()
+        group = pick.locator("xpath=../following-sibling::div[1]")
+        for key, value in settings.items():
+            group.locator(f"input[name={key}]").fill(value)
+    page.click("#connect")
+    expect(page.locator("#modal")).not_to_be_visible()
+    page.click("#move summary")
+    for name in services:
+        page.locator(f"[data-name={name}]").click()
+        expect(page.locator("#workspace")).not_to_have_attribute("aria-busy", "true")
+        for mode in ("native", "cma"):
+            if mode == "cma":
+                page.click("#hybrid")
+            route = name + "/" + mode
+            expect(page.locator("#route")).to_have_text(route)
+            page.fill("#query", "Atlas")
+            page.click("#submit")
+            expect(page.locator("#receipt")).to_contain_text(route)
+            expect(page.locator("#evidence")).to_contain_text(re.compile("black", re.I))
+        page.select_option("#to", "cma/local")
+        page.fill("#subset", "Atlas")
+        page.click("#previewMove")
+        expect(page.locator("#selection")).to_be_visible()
+        print(name, page.inner_text("#previewCounts"), flush=True)
+        expect(page.locator("#choices")).to_contain_text(re.compile("black", re.I))
+        page.check("#permitMove")
+        page.click("#applyMove")
+        expect(page.locator("#current")).to_contain_text("副本")
+        page.click("#submit")
+        expect(page.locator("#evidence")).to_contain_text(re.compile("black", re.I))
+        page.once("dialog", lambda d: d.accept())
+        page.locator("#undoPane button").filter(has_text="回退至").click()
+        expect(page.locator("#route")).to_have_text(route)
+        page.click("#submit")
+        expect(page.locator("#evidence")).to_contain_text(re.compile("black", re.I))
+        print(
+            name,
+            "native, hybrid, verified CMA copy and rollback to hybrid passed",
+            flush=True,
+        )
+    expect(page.locator("#past button")).to_have_count(len(services))
+
+
+def exercise(page, url, token, services, *, python, agmem=False):
+    if services:
+        return live(page, url, token, services)
     page.set_default_timeout(14000)
     page.goto(url + "/#" + token)
     expect(page.locator("#workspace")).to_be_visible()
@@ -49,7 +103,7 @@ def exercise(page, url, token, services, agmem=False):
 
     def rollback(route):
         page.once("dialog", lambda d: d.accept())
-        page.locator("#undoPane button").click()
+        page.locator("#undoPane button").filter(has_text="回退至").click()
         expect(page.locator("#route")).to_have_text(route)
 
     write("Atlas.color=red")
@@ -60,7 +114,15 @@ def exercise(page, url, token, services, agmem=False):
     write("Atlas team Iris")
     page.click("#hybrid")
     expect(page.locator("#route")).to_have_text("otter/cma")
-    write("Atlas team Iris")
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#save summary").click()
+    page.fill("#text", "Atlas team Iris")
+    page.locator("#write button").click()
+    expect(page.locator("#notice")).to_contain_text("已取消重复写入")
+    expect(page.locator("#text")).to_have_value("Atlas team Iris")
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#write button").click()
+    expect(page.locator("#text")).to_have_value("")
     expect(page.locator("#healthTitle")).to_contain_text("重复提交 1")
     assert "PRIVATE-FIXTURE" not in page.content()
     page.once("dialog", lambda d: d.accept())
@@ -88,12 +150,11 @@ def exercise(page, url, token, services, agmem=False):
     assert key and key not in page.url and key not in page.content()
     from subprocess import run
     import json
-    import sys
 
     def receive(token):
         return run(
             [
-                sys.executable,
+                python,
                 "-m",
                 "cma.handoff",
                 "--port",
@@ -105,6 +166,7 @@ def exercise(page, url, token, services, agmem=False):
             capture_output=True,
             text=True,
             timeout=12,
+            start_new_session=True,
         )
 
     result = receive(key)
@@ -128,9 +190,19 @@ def exercise(page, url, token, services, agmem=False):
         "Independent CLI claim, delta, replay rejection and revocation passed",
         flush=True,
     )
+    page.get_by_role("button", name="审阅并带回新增").click()
+    expect(page.locator("#previewCounts")).to_contain_text("副本新增或修改 1")
+    expect(page.locator("#choices")).to_contain_text("signed")
+    page.check("#permitMove")
+    page.click("#applyMove")
+    expect(page.locator("#current")).to_contain_text("otter 副本")
+    search("signed", "red")
+    rollback(trial)
     rollback("otter/cma")
     search("black", "signed")
-    page.locator("#past button").first.click()
+    page.locator("#past .row").filter(has_text="cma 副本 · " + trial[6:12]).locator(
+        "button"
+    ).last.click()
     expect(page.locator("#route")).to_have_text(trial)
     search("signed", "red")
     rollback("otter/cma")
@@ -167,4 +239,4 @@ def exercise(page, url, token, services, agmem=False):
 
 
 if __name__ == "__main__":
-    main(exercise)
+    main(exercise, with_python=True)

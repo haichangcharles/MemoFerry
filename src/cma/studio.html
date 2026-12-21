@@ -123,7 +123,7 @@ dialog::backdrop{background:#112b3170}
 <label>限定检索范围<input id="subset" maxlength="8192" placeholder="可选，例如 Atlas"></label>
 <small id="boundary"></small>
 <p><button id="previewMove">预览两个库</button></p>
-<div id="selection" hidden>
+<div id="selection" hidden><p id="returnHelp" class="warn" hidden></p>
 <div class="row"><strong id="previewCounts"></strong><small id="excluded"></small></div>
 <p>副本只保留勾选的文本。相同文本合并，按“键=值”标记可能的冲突。请手动检查其余分歧。</p>
 <div id="choices" class="factList"></div>
@@ -275,7 +275,7 @@ function rate(helpful){
 }
 $('yes').onclick=()=>rate(true)
 $('no').onclick=()=>rate(false)
-let migration=null
+let migration=null,returnMode=false
 const trialName=t=>t.target+' 副本 · '+t.name.slice(6,12)
 function display(route){
  if(!route)return '未选择'
@@ -287,6 +287,7 @@ function resetMove(){
  $('permitMove').checked=false;$('previewCounts').textContent='';$('excluded').textContent=''
 }
 function moveScope(){
+ returnMode=false
  resetMove()
  const route=state.default
  const needs=r=>!state.engines[r?.replace(/\/cma$/,'/native')]?.operations.includes('get_all')
@@ -329,6 +330,10 @@ function historyPanel(){
    })
   }))
   else pane.append(el('small','原连接已断开或身份有变化，请核对后手动选择原库。','warn'))
+  if(active.return_target)pane.append(button('审阅并带回新增',()=>{
+   $('move').open=true;$('to').value=active.return_target;$('subset').value='';moveScope();returnMode=true
+   $('previewMove').click();$('move').scrollIntoView({block:'start'})
+  }))
  }
 }
 function checked(box){return Array.from($(box).querySelectorAll('input:checked'),i=>i.value)}
@@ -337,7 +342,7 @@ function validateMove(){
  const keys=chosen.map(x=>x.key).filter(Boolean)
  const error=chosen.length>64?'请缩小至 64 条':!chosen.some(x=>x.sides.includes('source'))?'至少选择一条来源记录':new Set(keys).size<keys.length?'同一个键只能选择一项':''
  $('applyMove').disabled=!!error||!$('permitMove').checked
- $('applyMove').textContent=error||'验证并切换 · '+chosen.length+' 条'
+ $('applyMove').textContent=error||(migration?.delta?'创建合并副本 · ':'验证并切换 · ')+chosen.length+' 条'
 }
 $('to').onchange=moveScope
 $('subset').oninput=resetMove
@@ -345,14 +350,17 @@ $('permitMove').onchange=validateMove
 $('previewMove').onclick=()=>{
  resetMove()
  if(!$('subset').reportValidity())return
- const input={source:state.default,target:$('to').value,query:$('subset').value.trim()}
+ const input={source:state.default,target:$('to').value,query:$('subset').value.trim(),delta:returnMode}
+ returnMode=false
  if($('subset').required&&!input.query){$('subset').focus();return}
  run(async()=>{
   const data=await api('/studio/migrate/preview',input)
   return ()=>{
    migration={...input,...data}
    $('selection').hidden=false
-   $('previewCounts').textContent='来源 '+data.counts[0]+' · 目标 '+data.counts[1]+' · 重复 '+data.duplicates+' · 冲突 '+data.conflicts
+   $('returnHelp').hidden=!input.delta
+   $('returnHelp').textContent=!input.delta?'':data.counts[0]?'将勾选的新增内容与原库当前记录合成新副本。不会同步删除操作。原库和试用副本均保留。':'未发现可带回的新增记录。可直接回退。'
+   $('previewCounts').textContent=(input.delta?'带回新增 · 副本新增或修改 ':'来源 ')+data.counts[0]+' · 目标 '+data.counts[1]+' · 重复 '+data.duplicates+' · 冲突 '+data.conflicts
    $('excluded').textContent='已排除 '+data.excluded+' 条受限或失效记录 · 上游完整性未知'
    for(const row of [...data.rows].sort((a,b)=>Number(b.conflict)-Number(a.conflict))){
     const line=el('label','','check'),i=el('input','')
@@ -372,8 +380,8 @@ $('previewMove').onclick=()=>{
 }
 $('applyMove').onclick=()=>{
  if(!migration||!$('permitMove').checked)return
- const {source,target,query,review_id}=migration
- const body={source,target,query,review_id,approve:true,selected:checked('choices')}
+ const {source,target,query,review_id,delta}=migration
+ const body={source,target,query,review_id,delta,approve:true,selected:checked('choices')}
  resetMove()
  run(async()=>{
   const data=await api('/studio/migrate/apply',body)
@@ -477,7 +485,15 @@ function doctorPanel(data){
  for(const name of [...h.retained,...h.detached])note(name+' · 未连接，仍有本地数据。需要时可重连。')
  if(data.reconnect.length)note('请重新授权 · '+data.reconnect.join('、'),true)
  if(data.conflicts.length)note('桥接名称冲突或版本无效 · '+data.conflicts.join('、'),true)
- if(!audit){note('检查项目 Hook 和 MCP 配置时，请在启动命令中指定 --project 项目目录。');return}
+ if(!audit){
+  note('仅检查选定项目下常见的 Hook 和 MCP 配置。也可用 --project 指定目录。')
+  box.append(button('选择项目文件夹',()=>run(async()=>{
+   const data=await api('/studio/doctor/pick',{})
+   return ()=>{doctorPanel(data);notice('项目检查完成。')}
+  })))
+  return
+ }
+ note('当前项目 · '+h.project)
  note('项目配置 · '+audit.overlapping_events+' 个事件包含多个记忆动作。不同客户端共用 MCP 地址可能符合预期，请先核对。')
  if(!audit.files.length)note('未找到受支持的配置文件。')
  for(const f of audit.files){
@@ -549,7 +565,10 @@ function change(action,body){
   return ()=>{$('modal').close();$('fields').replaceChildren();show(data);notice(action==='disconnect'?'已断开，原始数据保留。':'已切换到 '+data.default)}
  })
 }
-function choose(name){return change('select',{name})}
+function choose(name){
+ if(state.default===name)return
+ return change('select',{name})
+}
 function form(c){
  if(!c.fields.length)return change('connect',{name:c.name})
  editing=c.name;$('caption').textContent=c.title;$('details').textContent=c.summary;$('err').textContent=''
@@ -615,9 +634,15 @@ $('search').onsubmit=e=>{
 $('write').onsubmit=e=>{
  e.preventDefault()
  run(async()=>{
-  const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
+  const input={engine:state.default,text:$('text').value}
+  let r=await api('/studio/submit',input)
+  if(r.repeat_review){
+   if(!confirm('最近 60 秒内，当前存储已接受相同文本。仍要再次写入吗？'))return ()=>notice('已取消重复写入，草稿保留。')
+   r=await api('/studio/submit',{...input,review_id:r.repeat_review})
+   if(r.repeat_review)return ()=>notice('有新的重复提交，请先核对记录。',true)
+  }
   const info=await api('/studio').catch(()=>null)
-  return ()=>{if(info){doctorPanel(info);state=info;historyPanel();clearGrant()}clearOutput();$('text').value='';$('save').open=false
+  return ()=>{if(info){if(info.default!==state.default)show(info);else{doctorPanel(info);state=info;historyPanel();clearGrant()}}clearOutput();$('text').value='';$('save').open=false
    if(r.routing.repeated_submission){$('health').open=true;notice(r.routing.engine+' 已接受相同文本，检查 Memory Doctor 后再提交。',true);return}
    notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
  })

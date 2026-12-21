@@ -28,6 +28,13 @@ class PMMRequest(BaseModel):
     review_id: str | None = Field(None, min_length=64, max_length=64)
 
 
+class Submission(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    engine: str = Field(min_length=1, max_length=127)
+    text: str = Field(min_length=1, max_length=64000)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+
+
 class Repair(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     file: str | None = Field(None, max_length=64)
@@ -54,6 +61,7 @@ class Transfer(BaseModel):
     review_id: str | None = Field(None, min_length=64, max_length=64)
     selected: list[str] | None = Field(None, min_length=1, max_length=64)
     approve: bool | None = None
+    delta: bool | None = None
 
 
 class StudioRequest(BaseModel):
@@ -124,6 +132,33 @@ def create_studio(studio, admin_token, *, client_token=None):
             raise HTTPException(
                 422,
                 "请核对单库 PMM v1、稳定 ID 和元数据。文件或目标记录变化后请重新预览。",
+            ) from None
+
+    @app.post("/studio/submit", dependencies=[Depends(admin)])
+    def submit(body: Submission):
+        from .backends import WriteUnconfirmed
+
+        try:
+            return studio.submit(**body.model_dump())
+        except WriteUnconfirmed as exc:
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                {"error": "write_unconfirmed", "session_id": exc.session_id},
+                status_code=502,
+            )
+        except Exception:
+            raise HTTPException(
+                409, "未确认写入，请核对当前引擎与已有记录再重试。"
+            ) from None
+
+    @app.post("/studio/doctor/pick", dependencies=[Depends(admin)])
+    def project():
+        try:
+            return studio.choose_project()
+        except (OSError, ValueError):
+            raise HTTPException(
+                409, "未选择目录或没有桌面选择器。也可以用 --project 指定目录启动。"
             ) from None
 
     @app.post("/studio/doctor/{action}", dependencies=[Depends(admin)])

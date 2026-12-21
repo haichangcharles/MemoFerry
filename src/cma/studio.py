@@ -291,6 +291,9 @@ class Studio(BoundRouter):
             )
 
     def _forget_scores(self, name):
+        self._doctor.recent = {
+            k: v for k, v in self._doctor.recent.items() if k[0] != name
+        }
         with self._lock:
             for k in (name + "/native", name + "/cma"):
                 self._ratings.pop(k, None)
@@ -657,6 +660,33 @@ class Studio(BoundRouter):
                 "rollback": trials.rollback,
             }[action]
             return fn(self, **options)
+
+    def choose_project(self):
+        from .doctor import choose_folder
+
+        # Let regular clients keep working while the operator chooses.
+        with self._guard:
+            if self._closed or self._doctor.project is not None:
+                raise ValueError("A project is already bound")
+        folder = choose_folder()
+        with self._guard:
+            if self._closed or self._doctor.project is not None:
+                raise ValueError("A project is already bound")
+            from .doctor import inspect_project
+
+            self._project_check = inspect_project(folder)
+            self._doctor.project = folder
+            return self.state()
+
+    def submit(self, engine, text, review_id=None):
+        with self._guard:
+            if engine != self._default or self._closed:
+                raise ValueError("Reselect the current route")
+            self._resolve(engine, "add")
+            check = self._doctor.repeat_review(engine, text)
+            if check and check != review_id:
+                return {"repeat_review": check}
+            return self.add(text, engine=engine)
 
     def diagnose(self, action="scan", *, file=None, review_id=None):
         with self._guard:

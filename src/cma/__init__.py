@@ -1,5 +1,7 @@
 """Context Map Agent. The legacy R10 API remains available."""
 
+from .access import Access
+from .archive import export_workspace, restore_workspace
 from .async_client import AsyncMemory
 from .backends import HindsightSession, MemCogClient, WriteUnconfirmed
 from .client import Memory
@@ -45,6 +47,9 @@ from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "Access",
+    "export_workspace",
+    "restore_workspace",
     "AutoPolicy",
     "leaderboard",
     "Marketplace",

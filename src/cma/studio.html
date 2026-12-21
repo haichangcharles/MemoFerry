@@ -47,7 +47,7 @@ dialog::backdrop{background:#112b3170}
 #details,#err{margin:14px 0;font-size:14px}#fields{display:grid;gap:12px;margin:15px 0}
 #fields .pick{display:flex;align-items:center;gap:7px;font-weight:600;margin-block:10px;color:var(--ink)}#fields .group{display:grid;gap:10px}#fields label{display:grid;gap:6px;font-size:14px}#fields input{color:var(--ink)}
 #settings .row label{display:flex;align-items:center;gap:8px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
-#busy{color:var(--green)}
+#transfer{margin-top:15px}#transfer p{margin:12px 0;font-size:14px}#load{margin-top:12px}#load input{margin-bottom:12px}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
 </style>
@@ -71,6 +71,10 @@ dialog::backdrop{background:#112b3170}
 <details><summary>查看路由回执</summary><pre id="trace"></pre></details></div>
 <details id="save"><summary>写入当前引擎</summary><form id="write">
 <textarea required id="text" aria-label="写入内容" maxlength="64000" rows="3" placeholder="输入要保存的内容"></textarea><button>确认写入</button></form></details>
+<details id="transfer"><summary>迁移与备份</summary>
+<p id="backupHelp"></p><button id="download">导出</button>
+<form id="load"><p>仅导入可信文件。完整归档要求全新空库，事实文件仅合并当前有效文本。</p><input type="file" id="archive" accept=".json" required aria-label="选择归档">
+<button>导入当前 CMA 库</button></form></details>
 </section>
 <div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
 <div id="grid"></div>
@@ -103,7 +107,7 @@ function clearOutput(){
 function lock(){
  epoch++;secret='';state=null;editing='';pending=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
- $('submit').disabled=false;$('connect').disabled=false;$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
+ $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
  clearOutput();notice('')
 }
@@ -153,6 +157,10 @@ function show(data){
  $('smart').onchange=()=>{$('hybrid').disabled=$('smart').checked;clearOutput()}
  $('mode').textContent=!active?'选择已连接的引擎或在下方添加。':mixed?'先从当前引擎召回，再由 CMA 筛选有效记录并编译上下文。':selected==='cma'?'保存在本机，支持版本与依赖管理。':'直接使用当前引擎返回的结果。'
  $('save').hidden=!data.engines[active]?.operations.includes('add')
+ $('transfer').open=false;$('transfer').hidden=!active;$('archive').value=''
+ $('backupHelp').textContent=selected==='cma'?'导出当前用户和线程的全部版本、状态、事件、依赖和向量。文件包含历史隐私数据，请妥善保管。':'按输入框中的查询重新检索原生引擎，导出最多 64 条当前事实。切到 CMA 后可导入。此操作可能产生检索费用。'
+ $('download').textContent=selected==='cma'?'导出完整归档':'导出当前事实'
+ $('load').hidden=selected!=='cma'
  $('save').open=false;$('text').value=''
  $('search').hidden=!active;$('usage').textContent=''
  $('sources').replaceChildren(el('small','我的引擎'))
@@ -247,6 +255,26 @@ $('write').onsubmit=e=>{
  run(async()=>{
   const r=await api('/v1/memories',{engine:state.default,text:$('text').value})
   return ()=>{clearOutput();$('text').value='';$('save').open=false;notice(r.routing.engine+' 已接受写入。部分引擎需等待索引完成后才能检索。')}
+ })
+}
+$('download').onclick=()=>run(async()=>{
+ const name=state.default
+ if(name!=='cma/local'&&!$('query').value.trim())throw Error('先在检索框填写要迁移的查询。')
+ const result=await api('/studio/export',{name,values:{query:$('query').value}})
+ return ()=>{
+  const a=el('a',''),url=URL.createObjectURL(new Blob([result.archive],{type:'application/json'}))
+  a.href=url;a.download=name.replace('/','-')+'-memory.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+  notice('已导出，请保管好文件。')
+ }
+})
+$('load').onsubmit=e=>{
+ e.preventDefault()
+ const file=$('archive').files[0]
+ if(!file||file.size>32*1024*1024){notice('请选择不超过 32 MiB 的文件。',true);return}
+ if(!confirm('确定将这个可信文件导入当前 CMA 库？'))return
+ run(async()=>{
+  const archive=await file.text(),r=await api('/studio/restore',{archive})
+  return ()=>{clearOutput();$('archive').value='';notice('导入完成 · '+(r.versions??r.facts)+' 条记录')}
  })
 }
 function load(key){

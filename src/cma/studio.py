@@ -136,6 +136,8 @@ class Studio(BoundRouter):
                     if p["secret"] or p["pin"] != self._pin(name):
                         raise ValueError("Reauthorization required")
                     self._connect(name, p["values"], False, save=False)
+                    if "instance" in p:
+                        self._profiles[name]["instance"] = p["instance"]
                 except Exception:
                     self._profiles[name] = p
                     self._warnings.append(name)
@@ -279,7 +281,10 @@ class Studio(BoundRouter):
                 or (fields[k]["required"] and not v.strip())
             ):
                 raise ValueError("Missing or invalid value")
+        from uuid import uuid4
+
         profile = {
+            "instance": uuid4().hex,
             "values": {k: v for k, v in options.items() if not fields[k]["secret"]},
             "secret": any(fields[k]["secret"] and v for k, v in options.items()),
             "pin": self._pin(name),
@@ -393,6 +398,51 @@ class Studio(BoundRouter):
                 self._stacks.pop(name).close()
             self._policy()
             return self.state()
+
+    def download(self, engine, query=None):
+        """Never flatten provider history into a purported full backup."""
+        from .access import Access
+        from .archive import export_workspace
+        from .interchange import export_facts
+
+        with self._guard:
+            if self._closed or engine != self._default or engine not in self._routes:
+                raise PermissionError("Select the active engine")
+            user, thread = self._scope
+            if engine == "cma/local":
+                return export_workspace(
+                    self._routes[engine].client, grants=[Access(user, (thread,), True)]
+                )
+            name = engine.partition("/")[0]
+            client = self._routes[name + "/native"].client
+            if not query or not query.strip():
+                raise ValueError("Select an explicit export query")
+            # A new upstream search is intentional. The operator can inspect the resulting file.
+            return export_facts(
+                client,
+                user_id=user,
+                thread_id=thread,
+                query=query,
+                limit=64,
+                instance=self._profiles[name]["instance"],
+            ).dumps()
+
+    def upload(self, raw):
+        from .access import Access
+        from .archive import restore_workspace
+        from .interchange import FactPage
+
+        with self._guard:
+            if self._closed or self._default != "cma/local":
+                raise PermissionError("Select the CMA destination")
+            user, thread = self._scope
+            store = self._routes["cma/local"].client
+            if json.loads(raw).get("format") == "opencma.facts.v1":
+                data = FactPage.loads(raw).restore(
+                    store, user_id=user, thread_id=thread
+                )
+                return {"facts": len(data["results"])}
+            return restore_workspace(store, raw, grants=[Access(user, (thread,), True)])
 
     def state(self):
         with self._guard:

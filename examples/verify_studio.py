@@ -84,6 +84,26 @@ def exercise(page, url, token, services):
             expect(page.locator("#route")).to_have_text(name + "/native")
             page.click("#hybrid")
             search(name + "/cma")
+    page.locator("[data-name=otter]").click()
+    expect(page.locator("#route")).to_have_text("otter/native")
+    page.locator("#transfer summary").click()
+    with page.expect_download() as dl:
+        page.click("#download")
+    assert json.loads(dl.value.path().read_text())["format"] == "opencma.facts.v1"
+    page.locator("[data-name=cma]").click()
+    expect(page.locator("#route")).to_have_text("cma/local")
+    page.locator("#transfer summary").click()
+    page.locator("#archive").set_input_files(dl.value.path())
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#load button").click()
+    expect(page.locator("#notice")).to_contain_text("导入完成")
+    search("cma/local")
+    with page.expect_download() as archive:
+        page.click("#download")
+    assert (
+        json.loads(archive.value.path().read_text())["payload"]["format"]
+        == "opencma.workspace.v1"
+    )
     width = page.viewport_size["width"]
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.click("#logout")

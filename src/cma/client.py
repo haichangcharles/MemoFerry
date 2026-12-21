@@ -1055,11 +1055,23 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
 
     def restore(self, snapshot, *, user_id, thread_id="default"):
         """Restore an export to a fresh database without remapping sequence numbers."""
+        with self._store.transaction(True) as db:
+            if db.execute(
+                "SELECT 1 FROM versions LIMIT 1"
+            ).fetchone() or self._store.used(db):
+                raise ValueError("Restore requires a new database")
+            if db.execute("SELECT 1 FROM cma_threads LIMIT 1").fetchone():
+                raise ValueError("Restore requires a new database")
+            self._restore_history(db, snapshot, _scope(user_id, thread_id))
+        self._trace.set(None)
+        return len(snapshot["records"])
+
+    def _restore_history(self, db, snapshot, scope):
+        """Validated history insertion inside a caller-owned fresh-store transaction."""
         if not isinstance(snapshot, dict) or not isinstance(
             snapshot.get("records"), list
         ):
             raise ValueError("Invalid export")
-        scope = _scope(user_id, thread_id)
         if snapshot.get("format") not in (
             "cma.history.v1",
             "cma.history.v2",
@@ -1073,73 +1085,64 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
         slots = {}
         sources = {}
         premises = set()
-        with self._store.transaction(True) as db:
-            if db.execute(
-                "SELECT 1 FROM versions LIMIT 1"
-            ).fetchone() or self._store.used(db):
-                raise ValueError("Restore requires a new database")
-            if db.execute("SELECT 1 FROM cma_threads LIMIT 1").fetchone():
-                raise ValueError("Restore requires a new database")
-            for row in snapshot["records"]:
-                mid = _valid(row["id"], "id")
-                slot = row["key"]
-                if slot is not None:
-                    _valid(slot, "key")
-                    if slots.setdefault(slot, mid) != mid:
-                        raise ValueError("Duplicate key")
-                role = row["role"]
-                source = row.get("source_seq")
-                if source is not None and (
-                    type(source) is not int
-                    or role != "assistant"
-                    or source not in premises
-                    or slot is not None
-                ):
-                    raise ValueError("Invalid reply dependency")
-                if sources.setdefault(mid, source) != source:
-                    raise ValueError("Changed reply dependency")
-                rev, oldslot, oldrole = versions.get(mid, (0, slot, role))
-                if (
-                    (row["user_id"], row["thread_id"]) != scope
-                    or slot != oldslot
-                    or role != oldrole
-                    or role not in ("user", "assistant", "system", "tool")
-                ):
-                    raise ValueError("Invalid identity")
-                if (
-                    type(row["revision"]) is not int
-                    or row["revision"] != rev + 1
-                    or type(row["seq"]) is not int
-                    or row["seq"] <= seq
-                ):
-                    raise ValueError("Invalid revision order")
-                seq = row["seq"]
-                if role == "user" and slot is not None:
-                    premises.add(seq)
-                versions[mid] = (rev + 1, slot, role)
-                stamp = row["created_at"]
-                if datetime.fromisoformat(stamp).tzinfo is None:
-                    raise ValueError("Missing timezone")
-                self._store.append(
-                    db,
-                    (
-                        mid,
-                        rev + 1,
-                        *scope,
-                        role,
-                        slot,
-                        _valid(row["memory"], "memory"),
-                        _attrs(row["metadata"]),
-                        stamp,
-                    ),
-                    seq,
-                    source_seq=source,
-                )
-            if snapshot["format"] == "cma.history.v2":
-                life.restore_extras(
-                    db, scope, snapshot.get("lifecycle"), snapshot["records"]
-                )
-            elif "lifecycle" in snapshot:
-                raise ValueError("Lifecycle requires history v2")
-        self._trace.set(None)
-        return len(snapshot["records"])
+        for row in snapshot["records"]:
+            mid = _valid(row["id"], "id")
+            slot = row["key"]
+            if slot is not None:
+                _valid(slot, "key")
+                if slots.setdefault(slot, mid) != mid:
+                    raise ValueError("Duplicate key")
+            role = row["role"]
+            source = row.get("source_seq")
+            if source is not None and (
+                type(source) is not int
+                or role != "assistant"
+                or source not in premises
+                or slot is not None
+            ):
+                raise ValueError("Invalid reply dependency")
+            if sources.setdefault(mid, source) != source:
+                raise ValueError("Changed reply dependency")
+            rev, oldslot, oldrole = versions.get(mid, (0, slot, role))
+            if (
+                (row["user_id"], row["thread_id"]) != scope
+                or slot != oldslot
+                or role != oldrole
+                or role not in ("user", "assistant", "system", "tool")
+            ):
+                raise ValueError("Invalid identity")
+            if (
+                type(row["revision"]) is not int
+                or row["revision"] != rev + 1
+                or type(row["seq"]) is not int
+                or row["seq"] <= seq
+            ):
+                raise ValueError("Invalid revision order")
+            seq = row["seq"]
+            if role == "user" and slot is not None:
+                premises.add(seq)
+            versions[mid] = (rev + 1, slot, role)
+            stamp = row["created_at"]
+            if datetime.fromisoformat(stamp).tzinfo is None:
+                raise ValueError("Missing timezone")
+            self._store.append(
+                db,
+                (
+                    mid,
+                    rev + 1,
+                    *scope,
+                    role,
+                    slot,
+                    _valid(row["memory"], "memory"),
+                    _attrs(row["metadata"]),
+                    stamp,
+                ),
+                seq,
+                source_seq=source,
+            )
+        if snapshot["format"] == "cma.history.v2":
+            life.restore_extras(
+                db, scope, snapshot.get("lifecycle"), snapshot["records"]
+            )
+        elif "lifecycle" in snapshot:
+            raise ValueError("Lifecycle requires history v2")

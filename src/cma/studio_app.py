@@ -14,6 +14,11 @@ from .gateway import create_gateway
 from .studio import Studio
 
 
+class ImportRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    archive: str = Field(max_length=32 * 1024 * 1024)
+
+
 class StudioRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=127)
@@ -59,9 +64,20 @@ def create_studio(studio, admin_token, *, client_token=None):
     def state():
         return studio.state()
 
+    @app.post("/studio/restore", dependencies=[Depends(admin)])
+    def restore(body: ImportRequest):
+        try:
+            return studio.upload(body.archive)
+        except Exception:
+            raise HTTPException(
+                422, "恢复失败。请核对文件、用户、线程和权限，整库恢复需要空白目标。"
+            ) from None
+
     @app.post("/studio/{action}", dependencies=[Depends(admin)])
     def change(action: str, body: StudioRequest):
         try:
+            if action == "export":
+                return {"archive": studio.download(body.name, body.values.get("query"))}
             if action == "batch":
                 return studio.connect_many(body.sources, body.hybrid)
             if action == "connect":

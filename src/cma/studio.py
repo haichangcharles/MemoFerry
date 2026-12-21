@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
 
-from . import links, trials
+from . import links, managed_mem0, trials
 from .backends import namespace
 from .bridge import Bridge, available
 from .catalog import Catalog, field
@@ -134,6 +134,19 @@ class Studio(BoundRouter):
             memcog = fetched
         self.memcog = memcog
         self.cards = _cards(self.packages.items, memcog)
+        if os.name == "posix":
+            local = dict(
+                name="mem0",
+                title="Mem0 OSS",
+                kind="本机托管",
+                fields=[],
+                summary="Mem0 SDK + 本地 Qdrant。离线字符检索，直接保存原文，关闭模型提取。",
+            )
+            if not managed_mem0.installed(self.root):
+                local.update(
+                    fetch=True, disabled="首次安装需要下载独立的 Python 依赖。"
+                )
+            self.cards["mem0"] = local
         if not memcog:
             import shutil
             import sys
@@ -271,6 +284,8 @@ class Studio(BoundRouter):
             )
 
     def _pin(self, name):
+        if name == "mem0":
+            return managed_mem0.PIN
         if name in self._bridges:
             return {"bridge": self._bridges[name][1]}
         if name in self._installed:
@@ -365,6 +380,10 @@ class Studio(BoundRouter):
                 self._revision = revision
 
     def _open(self, name, opts):
+        if name == "mem0":
+            if name in self._stacks:
+                raise ValueError("Stop managed Mem0 before reconnecting")
+            return managed_mem0.open_local(self.root)
         if name in self._bridges:
             bridge, pin = self._bridges[name]
             return bridge.open(pin)
@@ -455,7 +474,7 @@ class Studio(BoundRouter):
                 routes[name + "/native"] = Route(native, writable=writable)
                 routes[name + "/cma"] = Route(HybridEngine(native), writable=writable)
                 key = name + ("/cma" if hybrid else "/native")
-                if save or staged:
+                if save or staged or name == "mem0":
                     probe = native.search(
                         "OpenCMA connection check",
                         user_id=self._scope[0],
@@ -483,10 +502,34 @@ class Studio(BoundRouter):
             if previous:
                 previous.close()
 
+    def uninstall(self, name):
+        with self._guard:
+            if (
+                self._closed
+                or name != "mem0"
+                or name in self._profiles
+                or name not in self.cards
+            ):
+                raise ValueError("Disconnect managed Mem0 before removal")
+            managed_mem0.uninstall(self.root)
+            self.cards[name].update(
+                fetch=True, disabled="已移除运行包，数据保留在本机。"
+            )
+            return self.state()
+
     def fetch_official(self, name):
         import sys
 
         with self._guard:
+            if (
+                not self._closed
+                and name == "mem0"
+                and self.cards.get(name, {}).get("fetch")
+            ):
+                managed_mem0.setup(self.root)
+                self.cards[name].pop("disabled", None)
+                self.cards[name].pop("fetch", None)
+                return self.state()
             if (
                 not self._closed
                 and name == "agmem"

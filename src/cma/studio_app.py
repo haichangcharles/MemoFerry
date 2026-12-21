@@ -255,6 +255,14 @@ def create_studio(studio, admin_token, *, client_token=None):
     @app.post("/studio/{action}", dependencies=[Depends(admin)])
     def change(action: str, body: StudioRequest):
         try:
+            if action == "uninstall":
+                try:
+                    return studio.uninstall(body.name)
+                except Exception:
+                    raise HTTPException(
+                        409,
+                        "请先断开全部连接。若安装目录有手动修改，请核对文件，工作台将保留它们。",
+                    ) from None
             if action == "install":
                 return studio.fetch_official(body.name)
             if action == "export":
@@ -276,6 +284,11 @@ def create_studio(studio, admin_token, *, client_token=None):
         except PermissionError:
             raise HTTPException(403, "授权范围与当前用户或线程不匹配。") from None
         except Exception:
+            if action == "install" and body.name == "mem0":
+                raise HTTPException(
+                    502,
+                    "Mem0 安装或临时读写验证失败。请检查磁盘空间、网络和可用的 Python 二进制包。原库仍可用。",
+                ) from None
             raise HTTPException(
                 502, "连接失败。请核对服务是否启动、地址、授权和服务日志。"
             ) from None

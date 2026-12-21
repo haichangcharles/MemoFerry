@@ -140,7 +140,7 @@ dialog::backdrop{background:#112b3170}
 <div id="branchTools">
 <div class="row"><button id="listFacts">查看当前版本</button><small id="factCount"></small></div>
 <div id="factTools" hidden>
-<div id="factRows" class="factList"></div>
+<div id="factRows" class="factList"></div><div id="revisionList" class="factList"></div>
 <form id="keyed">
 <label>记忆键<input required id="slot" maxlength="128" placeholder="例如 poster.color"></label>
 <label>当前值<input required id="slotValue" maxlength="8192" placeholder="例如 黑色"></label>
@@ -279,7 +279,7 @@ function showMarket(){
   if(!(c.title+' '+c.name+' '+c.summary).toLowerCase().includes(q))continue
   const on=state.engines[c.name+'/native']||state.engines[c.name+'/local']
   if(goal==='connected'&&!on)continue
-  if(goal==='local'&&!['cma','otter'].includes(c.name))continue
+  if(goal==='local'&&!['cma','otter','mem0'].includes(c.name))continue
   if(goal==='service'&&!['remote','http','everos','hindsight'].includes(c.name))continue
   if(goal==='source'&&c.name!=='memcog'&&!c.kind.startsWith('离线桥接'))continue
   const a=el('article','');a.dataset.provider=c.name
@@ -289,7 +289,17 @@ function showMarket(){
   if(state.reconnect.includes(c.name))foot.append(el('small','需重连'))
   if(c.disabled){
     foot.append(el('small',c.disabled))
-    if(c.fetch)foot.append(button('获取官方源码',()=>{
+    if(c.fetch&&c.name==='mem0')foot.append(button('安装并启用',()=>{
+      if(!confirm('下载 mem0ai 2.2.1、qdrant-client 1.20.1 及依赖，先在临时库验证读写，再启动本地进程？无需 API 密钥。'))return
+      run(async()=>{
+       notice('安装并试写 Mem0，首次可能需要几分钟…')
+       const installed=await api('/studio/install',{name:'mem0'})
+       show(installed)
+       const data=await api('/studio/connect',{name:'mem0'})
+       return ()=>{show(data);notice('已通过临时库读写验证。断开可停止 Mem0 进程，保留本地数据。')}
+      })
+    },'primary'))
+    else if(c.fetch)foot.append(button('获取官方源码',()=>{
       const local=c.name==='agmem'
       if(!confirm(local?'下载 agmem 473becb，在隔离的临时库中验证后切换到本地新库？原有记忆保留在原引擎。':'从 GitHub 下载固定版本的 WeAgentAI/MemCog 到本机？启用后将在独立进程运行其代码。'))return
       run(async()=>{
@@ -303,7 +313,11 @@ function showMarket(){
   }
   else if(c.name!=='cma'){
     if(on||state.reconnect.includes(c.name))foot.append(button('断开',()=>change('disconnect',{name:c.name}),'quiet'))
-    foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
+    if(c.name==='mem0'&&!on&&!state.reconnect.includes(c.name))foot.append(button('卸载运行包',()=>{
+     if(!confirm('仅删除受管 Mem0 运行包和它的独立依赖？数据保留，其他工作区需要重新安装后才能再次连接。'))return
+     run(async()=>{const info=await api('/studio/uninstall',{name:c.name});return ()=>{show(info);notice('已卸载运行包，记忆库保留。')}})
+    },'quiet'))
+    if(!on||c.name!=='mem0')foot.append(button(on?'配置':c.fields.length?'连接':'启用',()=>form(c),on?'':'primary'))
   }else foot.append(button('使用',()=>choose('cma/local')))
   a.append(head,el('p',c.summary),foot);$('grid').append(a)
  }
@@ -346,7 +360,7 @@ function moveScope(){
 let inspected=null,mergePlan=null
 function resetVersions(){
  inspected=null;mergePlan=null
- for(const id of ['branchList','versionHelp','factRows','factCount','diffTitle','diffRows','left','right','pairs'])$(id).replaceChildren()
+ for(const id of ['branchList','versionHelp','factRows','factCount','revisionList','diffTitle','diffRows','left','right','pairs'])$(id).replaceChildren()
  for(const id of ['branchName','slot','slotValue','sameQuery'])$(id).value=''
  $('factTools').hidden=true;$('mergePanel').hidden=true
 }
@@ -380,12 +394,24 @@ function branchCall(action,body={}){
 function renderFacts(data){
  linksPanel(state)
  inspected=data;mergePlan=null;$('mergePanel').hidden=true;$('diffRows').replaceChildren()
- $('factTools').hidden=false;$('factRows').replaceChildren()
+ $('factTools').hidden=false;$('factRows').replaceChildren();$('revisionList').replaceChildren()
  $('factCount').textContent=data.revisions+' 个历史版本 · '+data.facts.length+' 个可编辑键 · '+data.protected+' 个受保护键'
  $('slot').value='';$('slotValue').value=''
  for(const f of data.facts){
   const row=el('div','','row')
   row.append(el('small',f.key+' · v'+f.revision+'　'+f.value),button('编辑',()=>{$('slot').value=f.key;$('slotValue').value=f.value;$('slotValue').focus()}))
+  if(f.revision>1)row.append(button('查看历史',()=>run(async()=>{
+   const data=await branchCall('revisions',{key:f.key,review_id:inspected.review_id})
+   return ()=>{
+    const list=$('revisionList');list.replaceChildren(el('h3',f.key+' · 版本记录'),button('收起',()=>list.replaceChildren()))
+    for(const v of data.versions.slice().reverse()){
+     const item=el('div','','row')
+     item.append(el('small','v'+v.revision+' · '+v.at+'　'+v.value))
+     if(v.revision!==f.revision)item.append(button('填入旧值',()=>{$('slot').value=f.key;$('slotValue').value=v.value;$('slotValue').focus()}))
+     list.append(item)
+    }
+   }
+  })))
   $('factRows').append(row)
  }
 }
@@ -692,6 +718,7 @@ function doctorPanel(data){
  $('healthTitle').textContent='Memory Doctor · 重复提交 '+count(h.repeats)+(audit?' · 重复 Hook '+audit.repeated_hooks+' · 重复 MCP '+audit.repeated_servers+' · 未核验 '+audit.unverified:'')
  const note=(t,warning=false)=>box.append(el('p',t,warning?'warn':''))
  for(const r of data.links.rows)if(!['ready','paused','other'].includes(r.state))note(clients[r.client]+' · '+r.file+' · 请在只读订阅中检查'+(r.state==='cleanup'?'撤权后的残留配置':r.state==='expired'?'过期授权':'配置变化'),true)
+ if(h.mem0_worker)note('Mem0 · 受管进程 '+h.mem0_worker.pid+(h.mem0_worker.running?' 正在运行，断开连接可停止。':' 已退出，请断开后重新启用。'),!h.mem0_worker.running)
  note('工作台本次运行 · 同库 60 秒内相同文本被多次接受才计重复提交。原生与混合共用一份存储。')
  for(const [name,n] of Object.entries(h.repeats))note(name+' · 重复提交 '+n+' 次。请核对写入回执和自动 Hook，后端可能已去重。',true)
  for(const [name,n] of Object.entries(h.uncertain))note(name+' · 写入未确认 '+n+' 次。重试前先到原库检查。',true)

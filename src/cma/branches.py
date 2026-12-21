@@ -91,6 +91,24 @@ def inspect(s, source):
     )
 
 
+def revisions(s, source, review_id, key):
+    raw = _check(s, source, review_id)
+    current = index(raw)[key]
+    if not current["editable"]:
+        raise ValueError("Protected record")
+    return dict(
+        key=key,
+        versions=[
+            dict(revision=v["revision"], value=v["memory"], at=v["created_at"])
+            for v in history(raw)["records"]
+            if v["id"] == current["id"]
+            and v["role"] == "user"
+            and not v["metadata"]
+            and v["source_seq"] is None
+        ],
+    )
+
+
 def _check(s, source, review_id):
     raw = _current(s, source)
     if review_id != _digest([source, raw]):
@@ -231,6 +249,7 @@ def run(s, action, **body):
             raise ValueError("Closed studio")
         return {
             "inspect": inspect,
+            "revisions": revisions,
             "edit": edit,
             "fork": fork,
             "restore": restore,

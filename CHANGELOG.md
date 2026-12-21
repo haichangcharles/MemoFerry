@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+- Add on-demand local Mem0 OSS and Qdrant setup, a disposable readback test, worker monitoring and verified removal. Offline raw writes use no model.
+- Fork full scoped CMA checkpoints, inspect keyed history, compare two routes and resolve divergent edits into independent copies.
+- Grant project MCP subscriptions to selected record IDs and Git branches. Changes, disappearance and revocation are checked on each pull. Studio now includes the MCP dependency.
+- Existing stores and provider APIs retain their formats. Back up the closed workspace before upgrading. Revoke grants before downgrading, and keep separate copies of any project configuration. An older Studio can discard the new registry when saving.
+
 ## 0.27.0
 
 - Add Studio Memory Doctor with local folder selection, duplicate submission confirmation, rescan and reversible cleanup of exact same-group Claude hook commands.

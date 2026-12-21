@@ -338,7 +338,13 @@ class Doctor:
 
     def report(self, studio):
         bridges = doctor(studio.root)["bridges"]
+        service = studio._routes.get("mem0/native")
+        managed = None
+        if service:
+            worker = service.client.client.process
+            managed = dict(pid=worker.pid, running=worker.poll() is None)
         return dict(
+            mem0_worker=managed,
             project=self.project.name if self.project else None,
             repeats=dict(self.repeats),
             uncertain=dict(self.unconfirmed),

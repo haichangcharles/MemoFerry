@@ -96,6 +96,39 @@ class Branches(unittest.TestCase):
             b.restore(s, fork, self.review(), "bad")
         self.assertEqual(len(s._trials), 1)
 
+    def test_revision_history_and_dependency_guard(self):
+        s = self.s
+        self.edit("color", "red")
+        self.edit("color", "black")
+        h = b.run(
+            s, "revisions", source=self.main, review_id=self.review(), key="color"
+        )
+        self.assertEqual([x["value"] for x in h["versions"]], ["red", "black"])
+        self.edit("draft", "new poster")
+        fork = self.fork()
+        self.edit("color", "navy")
+        auth = dict(user_id="local", allowed_threads=["default"])
+        plan = dict(
+            operations=[
+                dict(
+                    action="LINK",
+                    source="color.v2",
+                    target="draft.v1",
+                    thread="default",
+                )
+            ]
+        )
+        preview = self.db.preview_plan(plan, **auth)
+        self.db.apply_plan(plan, token=preview["token"], **auth)
+        review = b.diff(s, fork)
+        self.assertTrue(
+            any(
+                v["kind"] == "protected" and v["key"] == "color" for v in review["rows"]
+            )
+        )
+        with self.assertRaises(ValueError):
+            b.merge(s, fork, review["review_id"], "unsafe", {"color": "branch"})
+
     def test_staging_cleanup_and_no_resurrection(self):
         s = self.s
         fact = self.edit("poster", "old")["facts"][0]

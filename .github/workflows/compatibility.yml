@@ -61,6 +61,7 @@ jobs:
           python examples/verify_studio.py
           python examples/verify_branches.py
           python examples/verify_subscriptions.py
+          if [ "${{ matrix.python }}" = "3.12" ]; then python examples/verify_managed_mem0.py; fi
           python examples/verify_json_form.py
   native:
     runs-on: ubuntu-latest

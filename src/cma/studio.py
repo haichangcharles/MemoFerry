@@ -562,6 +562,23 @@ class Studio(BoundRouter):
                 instance=self._profiles[name]["instance"],
             ).dumps()
 
+    def pmm(self, action, **options):
+        from .pmm import export_pmm, import_pmm, preview_pmm
+
+        with self._guard:
+            if self._closed or self._default != "cma/local":
+                raise PermissionError("Select CMA first")
+            fn = {"preview": preview_pmm, "apply": import_pmm, "export": export_pmm}[
+                action
+            ]
+            user, thread = self._scope
+            return fn(
+                self._routes["cma/local"].client,
+                user_id=user,
+                thread_id=thread,
+                **options,
+            )
+
     def upload(self, raw):
         from .access import Access
         from .archive import restore_workspace

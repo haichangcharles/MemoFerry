@@ -48,6 +48,11 @@ dialog::backdrop{background:#112b3170}
 #details,#err{margin:14px 0;font-size:14px}#fields{display:grid;gap:12px;margin:15px 0}
 #fields .pick{display:flex;align-items:center;gap:7px;font-weight:600;margin-block:10px;color:var(--ink)}#fields .group{display:grid;gap:10px}#fields label{display:grid;gap:6px;font-size:14px}#fields input{color:var(--ink)}
 #settings .row label{display:flex;align-items:center;gap:8px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
+#pmm{margin-top:14px;border-top:1px solid var(--edge);padding-top:14px}
+#pmm form{display:grid;gap:10px;margin-top:10px}
+#pmm input{margin-top:5px}#pmm small,#report{display:block;overflow-wrap:anywhere}
+#report{padding:12px;background:#eef6f2;border-radius:10px;white-space:pre-wrap;margin:12px 0;font-size:14px}
+#report.bad{color:#842b22;background:#fff2ef}
 #transfer{margin-top:15px}#transfer p{margin:12px 0;font-size:14px}#load{margin-top:12px}#load input{margin-bottom:12px}
 [hidden]{display:none!important}
 @media(max-width:760px){.bar,main{padding-inline:16px}main{padding-top:14px}#workspace{display:block}aside{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:18px}aside small{width:100%}aside button{font-size:14px;padding:7px 9px}aside button.add{margin:0}section,dialog{padding:16px}h1{font-size:22px}#filter{max-width:100%}.bar{gap:6px}#scope{gap:7px}#notice{min-height:22px}#grid{grid-template-columns:1fr}}
@@ -75,7 +80,22 @@ dialog::backdrop{background:#112b3170}
 <details id="transfer"><summary>迁移与备份</summary>
 <p id="backupHelp"></p><button id="download">导出</button>
 <form id="load"><p>仅导入可信文件。完整归档要求全新空库，事实文件仅合并当前有效文本。</p><input type="file" id="archive" accept=".json" required aria-label="选择归档">
-<button>导入当前 CMA 库</button></form></details>
+<button>导入当前 CMA 库</button></form>
+<details id="pmm"><summary>与 OpenMem 交换记忆 · PMM v1</summary>
+<p>只交换单个记忆库的文本。历史版本、权限、图关系和向量索引不会迁移。请确认自己有权转移这些记录。</p>
+<form id="inspect">
+<label>来源实例名<input id="instance" required maxlength="512" placeholder="例如 research-laptop" autocomplete="off"></label>
+<small>同一来源请始终使用相同名称。更换名称会被视为另一个数据源。</small>
+<label>OpenMem 文件<input id="manifest" type="file" required accept=".json,.jsonl"></label>
+<button>预览导入</button>
+</form>
+<div id="report" role="status" hidden></div>
+<button id="applyPmm" class="primary" hidden>确认导入当前线程</button>
+<form id="outgoing">
+<label>导出到哪个 OpenMem 记忆库<input required maxlength="512" id="bank" placeholder="填写目标 bank 名称" autocomplete="off"></label>
+<button>导出当前可迁移的文本</button>
+<small>仅生成本地文件。任何远端写入都需要单独操作。</small>
+</form></details></details>
 </section>
 <div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
 <div id="choice">
@@ -115,7 +135,16 @@ function clearOutput(){
  $('result').hidden=true;receiptId='';$('rating').hidden=true
  for(const k of ['receipt','evidence','trace'])$(k).textContent=''
 }
+let review=null
+function discardReview(){
+ review=null
+ $('report').hidden=true;$('report').textContent='';$('applyPmm').hidden=true
+}
+function resetPmm(){
+ discardReview();$('inspect').reset();$('outgoing').reset();$('pmm').open=false
+}
 function lock(){
+ resetPmm()
  epoch++;secret='';state=null;editing='';pending=false;$('workspace').inert=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy')
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
@@ -203,6 +232,7 @@ function show(data){
  $('transfer').open=false;$('transfer').hidden=!active;$('archive').value=''
  $('backupHelp').textContent=selected==='cma'?'导出当前用户和线程的全部版本、状态、事件、依赖和向量。文件包含历史隐私数据，请妥善保管。':'按输入框中的查询重新检索原生引擎，导出最多 64 条当前事实。切到 CMA 后可导入。此操作可能产生检索费用。'
  $('download').textContent=selected==='cma'?'导出完整归档':'导出当前事实'
+ resetPmm();$('pmm').hidden=selected!=='cma'
  $('load').hidden=selected!=='cma'
  $('save').open=false;$('text').value=''
  $('search').hidden=!active;$('usage').textContent=''
@@ -315,6 +345,53 @@ $('download').onclick=()=>run(async()=>{
   notice('已导出，请保管好文件。')
  }
 })
+$('inspect').oninput=discardReview
+$('manifest').onchange=discardReview
+$('inspect').onsubmit=e=>{
+ e.preventDefault();discardReview()
+ const file=$('manifest').files[0],instance=$('instance').value.trim()
+ if(!file||file.size>32*1024*1024){notice('请使用不超过 32 MiB 的单库文件。',true);return}
+ run(async()=>{
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+  const p=await api('/studio/pmm/preview',{raw,instance})
+  return ()=>{
+   const lines=[
+    p.provider+' / '+p.bank+' → CMA · '+p.user_id+' / '+p.thread_id,
+    '文件 '+p.records+' 条 · 新增 '+p.new+' · 已存在 '+p.unchanged+' · 文件重复 '+p.duplicates+' · 冲突 '+p.conflicts,
+    '含来源元数据 '+p.metadata_rows+' 条。仅保留文本和来源标识，无法核实上游是否完整导出。'
+   ]
+   if(p.upstream_note)lines.push('上游标注了额外说明，请先核对原文件。')
+   if(p.conflicts)lines.push('同一来源 ID 已变更或受保护，已阻止整批写入。')
+   $('report').textContent=lines.join('\n');$('report').className=p.conflicts?'bad':'';$('report').hidden=false
+   if(!p.conflicts&&p.new){
+    review={raw,instance,bank:p.bank,review_id:p.review_id};$('applyPmm').hidden=false
+   }
+  }
+ })
+}
+$('applyPmm').onclick=()=>{
+ if(!review||pending)return
+ const approved=review;discardReview()
+ run(async()=>{
+  const r=await api('/studio/pmm/apply',approved)
+  return ()=>{clearOutput();$('manifest').value='';notice('已导入 '+r.imported+' 条文本，来源文件保留。')}
+ })
+}
+$('outgoing').onsubmit=e=>{
+ e.preventDefault()
+ const bank=$('bank').value.trim()
+ run(async()=>{
+  const data=await api('/studio/pmm/export',{bank})
+  return ()=>{
+   const x=data.excluded
+   if(!data.records){notice('当前没有可导出的文本。',true);return}
+   if(!confirm('导出 '+data.records+' 条到本地文件，目标库为 '+bank+'。排除受限记录 '+x.restricted+'、关联记录 '+x.linked+'、其他角色 '+x.role+'、带额外元数据的记录 '+x.metadata+'。另有 '+data.omitted_revisions+' 个历史版本不导出。'))return
+   const a=el('a',''),url=URL.createObjectURL(new Blob([data.archive],{type:'application/json'}))
+   a.href=url;a.download='memory-pmm.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+   notice('已导出 '+data.records+' 条文本。请保管好文件。')
+  }
+ })
+}
 $('load').onsubmit=e=>{
  e.preventDefault()
  const file=$('archive').files[0]

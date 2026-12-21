@@ -95,13 +95,13 @@ def exercise(page, url, token, services, agmem=False):
             search(name + "/cma")
     page.locator("[data-name=otter]").click()
     expect(page.locator("#route")).to_have_text("otter/native")
-    page.locator("#transfer summary").click()
+    page.locator("#transfer > summary").click()
     with page.expect_download() as dl:
         page.click("#download")
     assert json.loads(dl.value.path().read_text())["format"] == "opencma.facts.v1"
     page.locator("[data-name=cma]").click()
     expect(page.locator("#route")).to_have_text("cma/local")
-    page.locator("#transfer summary").click()
+    page.locator("#transfer > summary").click()
     page.locator("#archive").set_input_files(dl.value.path())
     page.once("dialog", lambda d: d.accept())
     page.locator("#load button").click()
@@ -113,6 +113,8 @@ def exercise(page, url, token, services, agmem=False):
         json.loads(archive.value.path().read_text())["payload"]["format"]
         == "opencma.workspace.v1"
     )
+    if not services:
+        exercise_pmm(page)
     if agmem:
         page.once("dialog", lambda d: d.accept())
         page.select_option("#goal", "source")
@@ -139,6 +141,58 @@ def exercise(page, url, token, services, agmem=False):
     page.click("#logout")
     assert not page.text_content("#evidence")
     print("Studio passed", width, flush=True)
+
+
+def exercise_pmm(page):
+    scope = "alpha <i>literal</i>"
+    header = dict(pmm_version=1, source_provider="mem0", scope={"user_id": scope})
+    records = [
+        dict(id=str(i), scope_key=scope, content=f"Cedar {i}") for i in range(130)
+    ]
+
+    def choose():
+        data = "\n".join(json.dumps(r) for r in [header, *records])
+        page.locator("#manifest").set_input_files(
+            {
+                "name": "source.jsonl",
+                "mimeType": "application/x-ndjson",
+                "buffer": data.encode(),
+            }
+        )
+        page.click("#inspect button")
+
+    page.locator("#pmm > summary").click()
+    page.fill("#instance", "desktop")
+    choose()
+    expect(page.locator("#report")).to_contain_text("新增 130")
+    assert page.locator("#report i").count() == 0
+    page.fill("#instance", "changed")
+    expect(page.locator("#applyPmm")).to_be_hidden()
+    page.fill("#instance", "desktop")
+    choose()
+    page.click("#applyPmm")
+    expect(page.locator("#notice")).to_contain_text("已导入 130")
+    choose()
+    expect(page.locator("#report")).to_contain_text("已存在 130")
+    expect(page.locator("#applyPmm")).to_be_hidden()
+    records[0]["content"] = "changed"
+    choose()
+    expect(page.locator("#report")).to_contain_text("冲突 1")
+    expect(page.locator("#applyPmm")).to_be_hidden()
+    page.fill("#bank", "new-bank")
+    page.once("dialog", lambda d: d.accept())
+    with page.expect_download() as dl:
+        page.click("#outgoing button")
+    pmm = json.loads(dl.value.path().read_text())
+    assert len(pmm["records"]) == 130 and {r["scope_key"] for r in pmm["records"]} == {
+        "new-bank"
+    }
+    assert {r["content"] for r in pmm["records"]} == {f"Cedar {i}" for i in range(130)}
+    print(
+        "PMM preview, import, replay, conflict and export passed",
+        page.viewport_size["width"],
+        flush=True,
+    )
 
 
 def main():

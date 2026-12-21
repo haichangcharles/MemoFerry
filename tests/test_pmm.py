@@ -165,3 +165,47 @@ class Portable(unittest.TestCase):
             self.assertEqual(
                 preview_pmm(m, json.dumps(doc(3)), **SOURCE)["unchanged"], 3
             )
+
+
+class StudioPermissions(unittest.TestCase):
+    @unittest.skipUnless(find_spec("fastapi") and find_spec("httpx"), "Studio extra")
+    def test_only_owner_and_local_cma(self):
+        from tempfile import TemporaryDirectory
+
+        from fastapi.testclient import TestClient
+
+        from cma.studio import Studio
+        from cma.studio_app import create_studio
+
+        with TemporaryDirectory() as d, Studio(d) as s:
+            admin = "a" * 40
+            client = "c" * 40
+            with TestClient(
+                create_studio(s, admin, client_token=client),
+                base_url="http://127.0.0.1",
+            ) as api:
+                path = "/studio/pmm/"
+                api.headers["Authorization"] = "Bearer " + client
+                payload = dict(raw=json.dumps(doc(2)), instance="work")
+                for action in ("preview", "apply", "export"):
+                    self.assertEqual(
+                        api.post(path + action, json=payload).status_code, 403
+                    )
+                api.headers["Authorization"] = "Bearer " + admin
+                preview = api.post(path + "preview", json=payload)
+                self.assertEqual(preview.status_code, 200)
+                self.assertNotIn("Atlas", preview.text)
+                apply = dict(
+                    payload, bank="alpha", review_id=preview.json()["review_id"]
+                )
+                s.configure("otter", {})
+                self.assertEqual(api.post(path + "apply", json=apply).status_code, 403)
+                s.select("cma/local")
+                self.assertFalse(s.search("Atlas")["results"])
+                self.assertEqual(
+                    api.post(path + "apply", json=apply).json()["imported"], 2
+                )
+                self.assertEqual(api.post(path + "apply", json=apply).status_code, 422)
+                self.assertEqual(
+                    api.post(path + "export", json={"bank": "out"}).json()["records"], 2
+                )

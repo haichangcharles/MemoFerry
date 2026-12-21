@@ -19,6 +19,14 @@ class ImportRequest(BaseModel):
     archive: str = Field(max_length=32 * 1024 * 1024)
 
 
+class PMMRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+    raw: str | None = Field(None, max_length=32 * 1024 * 1024)
+    instance: str | None = Field(None, min_length=1, max_length=512)
+    bank: str | None = Field(None, min_length=1, max_length=512)
+    review_id: str | None = Field(None, min_length=64, max_length=64)
+
+
 class StudioRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     name: str = Field(min_length=1, max_length=127)
@@ -71,6 +79,22 @@ def create_studio(studio, admin_token, *, client_token=None):
         except Exception:
             raise HTTPException(
                 422, "恢复失败。请核对文件、用户、线程和权限，整库恢复需要空白目标。"
+            ) from None
+
+    @app.post("/studio/pmm/{action}", dependencies=[Depends(admin)])
+    def interchange(action: str, body: PMMRequest):
+        if action not in {"preview", "apply", "export"}:
+            raise HTTPException(404, "Unknown operation")
+        try:
+            return studio.pmm(action, **body.model_dump(exclude_none=True))
+        except PermissionError:
+            raise HTTPException(
+                403, "请切换到本地 CMA，并确认文件只包含一个授权来源。"
+            ) from None
+        except (ValueError, TypeError, RecursionError):
+            raise HTTPException(
+                422,
+                "请核对单库 PMM v1、稳定 ID 和元数据。文件或目标记录变化后请重新预览。",
             ) from None
 
     @app.post("/studio/{action}", dependencies=[Depends(admin)])

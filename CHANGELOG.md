@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+- Add offline bridge v1 with disposable verification, digest approval, per-scope workers, rollback, revocation and optional snapshot removal. This mode requires Linux with bubblewrap and working namespaces. Existing Python plugins remain trusted.
+- Add a reviewed agmem source preset, setup filters and opt-in, read-only project diagnostics for overlapping memory hooks and MCP endpoints. No automatic config edits or data transfers.
+- Retain existing storage schemas and CMA reader policy. [Evidence and limits](docs/verification-0.25.md).
+
 ## 0.24.0
 
 - Add [Studio](docs/studio.md), a local interface for batch setup, source selection, native and CMA reads, explicit writes, feedback and file transfer. Ship the source launcher and a reviewed offline Otter sample with its digest.

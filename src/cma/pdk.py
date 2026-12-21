@@ -48,10 +48,14 @@ py-modules = ["{module}"]
 def check_provider(engine, **options):
     """Write three nonce-scoped test records. Never point this at production."""
     provider_name(engine)
+    return check_native(open_engine(engine, **options))
+
+
+def check_native(native):
+    engine = native.name
     nonce = uuid4().hex
     query = "probe" + nonce
     scope = dict(user_id="user" + nonce, thread_id="one")
-    native = open_engine(engine, **options)
     try:
         if "add" not in getattr(native, "supported_operations", ("add",)):
             raise ValueError("Full conformance requires a writable sandbox")
@@ -87,6 +91,26 @@ def check_provider(engine, **options):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cma-provider")
     subs = p.add_subparsers(dest="action", required=True)
+    bridge = subs.add_parser("bridge")
+    bridge.add_argument("--root", default="~/.opencma")
+    actions = bridge.add_subparsers(dest="task", required=True)
+    for verb in ("init", "edit", "check", "enable", "restore", "status", "disable"):
+        task = actions.add_parser(verb)
+        task.add_argument("name")
+        if verb == "init":
+            task.add_argument("--vendor", type=Path, action="append", default=[])
+        if verb == "edit":
+            task.add_argument(
+                "script", type=Path, help="Python editor run offline, in tmpfs"
+            )
+        if verb in ("enable", "restore"):
+            task.add_argument("--sha256", required=True)
+        if verb == "disable":
+            task.add_argument(
+                "--remove-code",
+                action="store_true",
+                help="Drop executable snapshots, keep draft and data",
+            )
     studio = subs.add_parser("studio")
     studio.add_argument("--root", default="~/.opencma")
     studio.add_argument("--port", type=int, default=8767)
@@ -180,7 +204,23 @@ def main(argv=None):
                 app = create_gateway({token: hub}, marketplace=market)
                 uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
         return
-    if args.action == "approve":
+    if args.action == "bridge":
+        from .bridge import Bridge
+
+        local = Bridge(args.root, args.name)
+        if args.task == "init":
+            result = local.init(args.vendor)
+        elif args.task == "edit":
+            result = local.edit(args.script.read_bytes())
+        elif args.task == "check":
+            result = local.verify()
+        elif args.task in {"enable", "restore"}:
+            result = local.verify(args.sha256, restore=args.task == "restore")
+        elif args.task == "disable":
+            result = local.disable(remove_code=args.remove_code)
+        else:
+            result = local.status()
+    elif args.action == "approve":
         from .catalog import approve
 
         options = (

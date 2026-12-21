@@ -9,6 +9,7 @@ from threading import RLock
 from types import MappingProxyType
 
 from .backends import namespace
+from .bridge import Bridge
 from .catalog import Catalog, field
 from .http_form import JsonSearch, endpoint
 from .native import _scope, open_engine
@@ -158,6 +159,22 @@ class Studio(BoundRouter):
                 kind="已安装 · " + entry["version"],
                 fields=[],
             )
+        self._bridges = {}
+        self._conflicts = []
+        for marker in sorted((self.root / "bridges").glob("*/active")):
+            name = marker.parent.name
+            try:
+                bridge = Bridge(self.root, name)
+                pin = bridge.active()
+                if (
+                    name in self.cards
+                    or any(e["name"] == name for e in installed)
+                    or not pin
+                ):
+                    raise ValueError("Conflicting provider")
+                self._add_bridge(bridge, pin)
+            except (ValueError, OSError):
+                self._conflicts.append(name)
         scope = _scope(user_id, thread_id)
         self._file = self.root / (namespace(*scope) + ".json")
         self._stacks = {}
@@ -203,7 +220,20 @@ class Studio(BoundRouter):
             self.close()
             raise
 
+    def _add_bridge(self, bridge, pin):
+        name = bridge.name
+        self._bridges[name] = (bridge, pin)
+        self.cards[name] = dict(
+            name=name,
+            title=name,
+            kind="离线桥接 · " + pin[:8],
+            summary="独立进程与存储。支持原生检索及 CMA 混合模式。",
+            fields=[],
+        )
+
     def _pin(self, name):
+        if name in self._bridges:
+            return {"bridge": self._bridges[name][1]}
         if name in self._installed:
             return self._installed[name]
         return self.packages.items.get(name, {}).get("sha256")
@@ -265,6 +295,9 @@ class Studio(BoundRouter):
             os.replace(path, self._file)
 
     def _open(self, name, opts):
+        if name in self._bridges:
+            bridge, pin = self._bridges[name]
+            return bridge.open(pin)
         if name == "cma":
             return open_engine("cma", storage=self.root / "cma.sqlite3")
         if name in self._installed:
@@ -520,6 +553,7 @@ class Studio(BoundRouter):
                     if k in self.cards and self._pin(k) == v["pin"]
                 },
                 reconnect=list(self._warnings),
+                conflicts=list(self._conflicts),
                 ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],

@@ -45,6 +45,12 @@ def exercise(page, url, token, services):
     search("otter/native")
     page.click("#hybrid")
     search("otter/cma")
+    page.click("#no")
+    expect(page.locator("#scores")).to_contain_text("0/1")
+    page.check("#smart")
+    page.click("#submit")
+    expect(page.locator("#receipt")).to_contain_text("otter/native")
+    page.uncheck("#smart")
     for name, settings in services.items():
         page.locator(f"[data-provider={name}] button.primary").click()
         for key, value in settings.items():

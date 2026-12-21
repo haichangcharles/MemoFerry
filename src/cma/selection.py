@@ -28,6 +28,8 @@ class AutoPolicy:
         cost_weight=0.0,
         latency_weight=0.0,
         error_weight=1.0,
+        learn=False,
+        prior_weight=4,
     ):
         if not isinstance(offers, dict) or not offers:
             raise ValueError("Supply explicit search offers")
@@ -36,6 +38,10 @@ class AutoPolicy:
         self.cost_weight = _number(cost_weight)
         self.latency_weight = _number(latency_weight)
         self.error_weight = _number(error_weight)
+        if type(learn) is not bool or not _number(prior_weight):
+            raise ValueError("Require boolean learn and positive prior weight")
+        self.learn = learn
+        self.prior_weight = prior_weight
         profiles = {}
         for key, item in offers.items():
             if (
@@ -55,7 +61,7 @@ class AutoPolicy:
             )
         self.offers = MappingProxyType(profiles)
 
-    def rank(self, engines, history, *, filtered=False):
+    def rank(self, engines, history, *, filtered=False, ratings=None):
         ranked = []
         for key, (quality, cost, prior) in self.offers.items():
             spec = engines.get(key)
@@ -73,6 +79,15 @@ class AutoPolicy:
                 or (self.max_cost_usd is not None and cost > self.max_cost_usd)
             ):
                 continue
+            extra = {}
+            if self.learn:
+                good, total = (ratings or {}).get(key, (0, 0))
+                extra = {"prior_quality": quality, "rated": total, "helpful": good}
+                quality = (self.prior_weight * quality + good) / (
+                    self.prior_weight + total
+                )
+                if quality < self.min_quality:
+                    continue
             state = history.get(key, {})
             ms = state.get("latency_ms", prior)
             if ms is None and self.latency_weight:
@@ -92,6 +107,7 @@ class AutoPolicy:
                     cost_usd=cost,
                     latency_ms=ms,
                     failure_rate=errors,
+                    **extra,
                 )
             )
         if not ranked:

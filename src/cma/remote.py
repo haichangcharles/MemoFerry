@@ -66,7 +66,12 @@ class RouterClient:
         )
 
     def _request(self, path, body=None):
-        if body is not None and body.get("engine") is None and self.engine is not None:
+        if (
+            path != "feedback"
+            and body is not None
+            and body.get("engine") is None
+            and self.engine is not None
+        ):
             body = dict(body, engine=self.engine)
         # All paths are constants. Do not replay writes across redirects.
         response = (
@@ -88,7 +93,7 @@ class RouterClient:
         if not isinstance(data, dict):
             raise ValueError("Invalid gateway response")
         if path != "usage":
-            info = data if path == "engines" else data.get("routing")
+            info = data if path in ("engines", "feedback") else data.get("routing")
             if not isinstance(info, dict) or info.get("api_version") != ROUTER_API:
                 raise ValueError("Unexpected router API")
         return data
@@ -115,6 +120,9 @@ class RouterClient:
 
     def catalog(self):
         return self._request("engines")
+
+    def feedback(self, receipt, helpful):
+        return self._request("feedback", dict(receipt=receipt, helpful=helpful))
 
     def usage(self):
         return self._request("usage")

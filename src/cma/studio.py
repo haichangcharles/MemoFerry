@@ -14,6 +14,7 @@ from .http_form import JsonSearch, endpoint
 from .native import _scope, open_engine
 from .provider_api import HybridEngine, checked_page
 from .router import BoundRouter, Route
+from .selection import AutoPolicy
 
 
 def _cards(packages, memcog):
@@ -142,6 +143,16 @@ class Studio(BoundRouter):
             self._default = (
                 saved["default"] if saved["default"] in self._routes else None
             )
+            for key, counts in saved.get("ratings", {}).items():
+                if (
+                    key in self._routes
+                    and isinstance(counts, list)
+                    and len(counts) == 2
+                    and all(type(n) is int for n in counts)
+                    and 0 <= counts[0] <= counts[1]
+                ):
+                    self._ratings[key] = tuple(counts)
+            self._policy()
         except BaseException:
             self.close()
             raise
@@ -149,12 +160,56 @@ class Studio(BoundRouter):
     def _pin(self, name):
         return self.packages.items.get(name, {}).get("sha256")
 
-    def _save(self, profiles, default):
+    def _policy(self):
+        # Never recommend a different database from the one the user selected.
+        provider = (self._default or "").partition("/")[0]
+        self._auto = None
+        if provider and provider != "cma":
+            self._auto = AutoPolicy(
+                offers={
+                    provider + "/native": {"quality": 0.5},
+                    provider + "/cma": {"quality": 0.5},
+                },
+                learn=True,
+            )
+
+    def _forget_scores(self, name):
+        with self._lock:
+            for k in (name + "/native", name + "/cma"):
+                self._ratings.pop(k, None)
+                self._history.pop(k, None)
+                self._totals.pop(k, None)
+            self._pending = {
+                r: v
+                for r, v in self._pending.items()
+                if not v[0].startswith(name + "/")
+            }
+
+    def feedback(self, receipt, helpful):
+        with self._guard:
+            if self._closed:
+                raise RuntimeError("Closed studio")
+            before = dict(self._ratings)
+            pending = dict(self._pending)
+            data = super().feedback(receipt, helpful)
+            try:
+                self._save(self._profiles, self._default)
+            except Exception:
+                self._ratings = before
+                self._pending = pending
+                raise
+            return data
+
+    def _save(self, profiles, default, reset=()):
+        ratings = {
+            k: v for k, v in self._ratings.items() if k.partition("/")[0] not in reset
+        }
         with tempfile.TemporaryDirectory(dir=self.root) as tmp:
             path = Path(tmp) / "state"
             path.write_text(
                 json.dumps(
-                    {"profiles": profiles, "default": default}, ensure_ascii=False
+                    {"profiles": profiles, "default": default, "ratings": ratings},
+                    ensure_ascii=False,
                 ),
                 "utf8",
             )
@@ -261,7 +316,8 @@ class Studio(BoundRouter):
                 )
             profiles = {**self._profiles, name: profile}
             if save:
-                self._save(profiles, key)
+                self._save(profiles, key, (name,))
+                self._forget_scores(name)
             previous = self._stacks.get(name)
             self._stacks[name] = pending.pop_all()
             self._routes = MappingProxyType(routes)
@@ -274,6 +330,7 @@ class Studio(BoundRouter):
     def configure(self, name, values, hybrid=False):
         with self._guard:
             self._connect(name, values, hybrid, save=True)
+            self._policy()
             return self.state()
 
     def connect_many(self, sources, hybrid=False):
@@ -298,13 +355,14 @@ class Studio(BoundRouter):
                 routes.update(pair)
                 profiles[name] = profile
                 default = default or key
-            self._save(profiles, default)
+            self._save(profiles, default, stacks)
             temp.pop_all()
             self._stacks.update(stacks)
             self._profiles = profiles
             self._routes = MappingProxyType(routes)
             self._default = default
             self._warnings = [n for n in self._warnings if n not in stacks]
+            self._policy()
             return self.state()
 
     def select(self, key):
@@ -313,6 +371,7 @@ class Studio(BoundRouter):
                 raise ValueError("Unavailable route")
             self._save(self._profiles, key)
             self._default = key
+            self._policy()
             return self.state()
 
     def disconnect(self, name):
@@ -324,13 +383,15 @@ class Studio(BoundRouter):
                 k: v for k, v in self._routes.items() if not k.startswith(name + "/")
             }
             default = self._default if self._default in routes else None
-            self._save(profiles, default)
+            self._save(profiles, default, (name,))
+            self._forget_scores(name)
             self._profiles = profiles
             self._routes = MappingProxyType(routes)
             self._default = default
             self._warnings = [x for x in self._warnings if x != name]
             if name in self._stacks:
                 self._stacks.pop(name).close()
+            self._policy()
             return self.state()
 
     def state(self):
@@ -343,6 +404,7 @@ class Studio(BoundRouter):
                     if k in self.cards and self._pin(k) == v["pin"]
                 },
                 reconnect=list(self._warnings),
+                ranking=self.rank_routes() if self._auto else [],
                 user=self._scope[0],
                 thread=self._scope[1],
                 **self.catalog(),

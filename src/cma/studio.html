@@ -64,8 +64,10 @@ dialog::backdrop{background:#112b3170}
 <button id="hybrid" aria-pressed="false">CMA 混合</button></div>
 <div id="using"><span class="pill" id="route"></span><small id="usage"></small></div>
 <p id="mode"></p>
+<div id="learning" hidden><label><input type="checkbox" id="smart"> 根据反馈自动选择原生或混合</label><p><small id="scores"></small></p><br></div>
 <form id="search"><input id="query" required maxlength="8192" aria-label="检索记忆" placeholder="查找一条记忆…"><button class="primary" id="submit">检索</button></form>
 <div id="result" hidden><small id="receipt"></small><div id="evidence"></div>
+<div id="rating" hidden><small>本次结果</small> <button id="yes" class="quiet">有帮助</button><button id="no" class="quiet">没帮助</button></div>
 <details><summary>查看路由回执</summary><pre id="trace"></pre></details></div>
 <details id="save"><summary>写入当前引擎</summary><form id="write">
 <textarea required id="text" aria-label="写入内容" maxlength="64000" rows="3" placeholder="输入要保存的内容"></textarea><button>确认写入</button></form></details>
@@ -83,6 +85,7 @@ dialog::backdrop{background:#112b3170}
 <script>
 'use strict'
 const $=id=>document.getElementById(id)
+let receiptId=''
 let secret='',state=null,editing='',pending=false,epoch=0
 function el(tag,text,cls=''){let x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -94,7 +97,7 @@ async function api(url,data){
  return v
 }
 function clearOutput(){
- $('result').hidden=true
+ $('result').hidden=true;receiptId='';$('rating').hidden=true
  for(const k of ['receipt','evidence','trace'])$(k).textContent=''
 }
 function lock(){
@@ -123,8 +126,21 @@ function showMarket(){
   a.append(head,el('p',c.summary),foot);$('grid').append(a)
  }
 }
+function scores(data){
+ $('scores').textContent=data.ranking.map(r=>r.engine+' · 有帮助 '+r.helpful+'/'+r.rated).join('　')
+}
+function rate(helpful){
+ if(!receiptId)return
+ run(async()=>{
+  const data=await api('/v1/feedback',{receipt:receiptId,helpful})
+  return ()=>{receiptId='';$('rating').hidden=true;notice('已记录反馈 · '+data.engine)
+   const r=state.ranking.find(x=>x.engine===data.engine);if(r){Object.assign(r,data);scores(state)}}
+ })
+}
+$('yes').onclick=()=>rate(true)
+$('no').onclick=()=>rate(false)
 function show(data){
- state=data;clearOutput()
+ state=data;clearOutput();$('smart').checked=false;$('learning').hidden=!data.auto_search;scores(data)
  $('workspace').hidden=false;$('login').hidden=true;$('logout').hidden=false
  $('identity').textContent=data.user+' / '+data.thread
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
@@ -134,6 +150,7 @@ function show(data){
  $('hybrid').hidden=!active||selected==='cma'
  $('hybrid').setAttribute('aria-pressed',String(!!mixed))
  $('hybrid').onclick=()=>choose(selected+(mixed?'/native':'/cma'))
+ $('smart').onchange=()=>{$('hybrid').disabled=$('smart').checked;clearOutput()}
  $('mode').textContent=!active?'选择已连接的引擎或在下方添加。':mixed?'先从当前引擎召回，再由 CMA 筛选有效记录并编译上下文。':selected==='cma'?'保存在本机，支持版本与依赖管理。':'直接使用当前引擎返回的结果。'
  $('save').hidden=!data.engines[active]?.operations.includes('add')
  $('save').open=false;$('text').value=''
@@ -159,7 +176,7 @@ async function run(fn){
   const done=await fn()
   if(epoch===v){notice('');done()}
  }catch(e){if(epoch===v){if($('modal').open)$('err').textContent=e.message;else notice(e.message,true)}}
- finally{if(epoch===v){pending=false;$('hybrid').disabled=false;$('workspace').removeAttribute('aria-busy');$('connect').disabled=false;$('submit').disabled=false}}
+ finally{if(epoch===v){pending=false;$('hybrid').disabled=$('smart').checked;$('workspace').removeAttribute('aria-busy');$('connect').disabled=false;$('submit').disabled=false}}
 }
 function change(action,body){
  return run(async()=>{
@@ -214,9 +231,10 @@ $('filter').oninput=showMarket
 $('search').onsubmit=e=>{
  e.preventDefault();if(pending)return;clearOutput()
  run(async()=>{
-  const hit=await api('/v1/search',{engine:state.default,query:$('query').value})
+  const hit=await api('/v1/search',{engine:$('smart').checked?'auto':state.default,query:$('query').value})
   const stats=await api('/v1/usage').catch(()=>({})),r=hit.routing
   return ()=>{
+   receiptId=r.id;$('rating').hidden=!state.auto_search
    $('receipt').textContent=r.engine+' · '+hit.results.length+' 条记录 · '+r.attempts.at(-1).elapsed_ms+' ms'
    $('evidence').textContent=hit.context||hit.results.map(x=>x.memory).join('\n\n')||'没有匹配的记录'
    $('trace').textContent=JSON.stringify(r,null,2);$('result').hidden=false

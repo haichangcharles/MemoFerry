@@ -186,6 +186,8 @@ class BoundRouter:
         ):
             raise ValueError("Auto policy requires explicit permitted routes")
         self._history = {}
+        self._pending = {}
+        self._ratings = {}
         self._routes = MappingProxyType(routes)
         self._scope = scope
         self._write = write
@@ -221,7 +223,44 @@ class BoundRouter:
             raise ValueError("No auto policy configured")
         with self._lock:
             history = dict(self._history)
-        return self._auto.rank(self.catalog()["engines"], history, filtered=filtered)
+            ratings = dict(self._ratings)
+        return self._auto.rank(
+            self.catalog()["engines"], history, filtered=filtered, ratings=ratings
+        )
+
+    def feedback(self, receipt, helpful):
+        """One binary outcome per recent successful search on this handle."""
+        if not isinstance(receipt, str) or type(helpful) is not bool:
+            raise ValueError("Expected a search receipt and a boolean")
+        with self._lock:
+            pending = self._pending.pop(receipt, None)
+            if not pending or perf_counter() - pending[1] > 3600:
+                raise ValueError("No eligible receipt")
+            key = pending[0]
+            good, total = self._ratings.get(key, (0, 0))
+            good += int(helpful)
+            total += 1
+            self._ratings[key] = (good, total)
+            return {
+                "api_version": ROUTER_API,
+                "engine": key,
+                "helpful": good,
+                "rated": total,
+            }
+
+    def _receipt(self, key, operation):
+        identifier = uuid4().hex
+        if (
+            operation == "search"
+            and self._auto
+            and self._auto.learn
+            and key in self._auto.offers
+        ):
+            with self._lock:
+                if len(self._pending) >= 1024:
+                    self._pending.pop(next(iter(self._pending)))
+                self._pending[identifier] = (key, perf_counter())
+        return identifier
 
     def _record(self, key, elapsed, failed, tokens, *, search=False):
         with self._lock:
@@ -336,7 +375,7 @@ class BoundRouter:
             return dict(
                 data,
                 routing=dict(
-                    id=uuid4().hex,
+                    id=self._receipt(key, operation),
                     api_version=ROUTER_API,
                     requested="auto" if auto else primary,
                     **({"candidates": ranking} if auto else {}),

@@ -17,6 +17,12 @@ class Selection(BaseModel):
     engine: str | None = Field(default=None, max_length=127)
 
 
+class Outcome(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    receipt: str = Field(min_length=32, max_length=32)
+    helpful: bool
+
+
 class Add(Selection):
     text: str = Field(min_length=1, max_length=64000)
 
@@ -133,6 +139,10 @@ def create_gateway(grants, *, marketplace=None, console="router.html"):
     @app.get("/v1/usage")
     def usage(m=Depends(grant)):
         return m.usage()
+
+    @app.post("/v1/feedback")
+    def feedback(body: Outcome, m=Depends(grant)):
+        return invoke(m.feedback, body)
 
     @app.post("/v1/search")
     def search(body: Search, m=Depends(grant)):

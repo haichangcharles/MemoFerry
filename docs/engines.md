@@ -55,3 +55,51 @@ if preview["token"] and approved(preview):
 路由器可看到各授权线程的当前记录，休眠线程在明确恢复前隐藏内容。图管理与写入只读取选中线程。各操作有明确线程和版本边界，提交前重新验证。完整示例见 [端到端测试](../tests/test_turns.py)。
 
 `compare_engines` 对同一次读取的快照分别运行多个配置，无记忆写入或默认配置切换。内置检索可用全文索引，外部召回器使用已选版本、已过滤的最近 pool_size 条记录，默认 128，最大 2048。混合示例调用 rank-bm25 的 BM25Plus 和 RapidFuzz 的 WRatio。候选范围、预算与实际计算量需要在实验中另行报告。该接口只比较托管读取链路。完整系统评测需独立存储、逐轮重放、统计写入成本和生成成本。
+
+## 原生调用与混合调用
+
+| 模式 | 记忆存在哪里 | 排序来自哪里 |
+| --- | --- | --- |
+| `open_engine("cma", storage=...)` | OpenCMAmemory | 注册的读取配置 |
+| `open_engine("mem0", client=client)` | 调用方提供的 Mem0 | 官方同步客户端 search |
+| `open_engine("langgraph", client=store)` | 调用方提供的 LangGraph Store | Store.search，语义检索需配置索引 |
+| `Memory(retriever=mem0_retriever(client))` | 受控导入的本地副本和外部 Mem0 | 官方实时命中与本地可见版本的交集，再由本地编译器选取 |
+
+原生适配器统一 add、search、get_all 三项同步操作，返回 results 列表。原生分支保留各自的 ID 和评分，不提供 CMA 上下文、事务、版本或撤销保证。应用负责客户端创建、授权、付费、数据保留和关闭。Mem0 默认传 `infer=False` 写入已有事实，只有显式指定 `infer=True` 才请求模型抽取。原生 search 仍可能使用外部嵌入服务。这里的 LangGraph 适配范围是 Store。
+
+```bash
+python -m pip install '.[mem0,langgraph,local]' qdrant-client==1.20.1
+python examples/verify_mem0.py
+python -m unittest discover -s tests -p test_native.py -v
+```
+
+[离线示例](../examples/verify_mem0.py) 使用官方 mem0ai 2.2.1、本机 Qdrant、回环地址上的字符特征嵌入。示例验证接入和隔离，未启用模型抽取、可选 spaCy 和 FastEmbed 功能。
+
+```python
+from cma import Memory, open_engine, mem0_retriever
+from cma.components import ordered_compiler
+
+# client 是应用预先配置的同步 mem0.Memory
+native = open_engine("mem0", client=client)
+s = dict(user_id="alice", thread_id="poster")
+native.add("poster color is black", **s)
+print(native.search("poster color", **s))
+with Memory(":memory:", retriever=mem0_retriever(client),
+            compiler=ordered_compiler()) as m:
+    m.import_mem0(native.get_all(**s), run_id=s["thread_id"], **s)
+    print(m.search("poster color", **s)["context"])
+```
+
+映射固定为 user_id 与 run_id，run_id 等于本地 thread_id。只接收未设置 agent_id 的记录。混合检索向 Mem0 发送查询和当前范围，按源 ID、原文、用户和线程核对，再映射回本地 ID。仅导入的一页与第一批实时命中参与交集，默认分别最多 64 条，最多可指定 128 条，可能不足 K 条。历史查询应使用独立本地引擎。上游变更、删除、到期和权限变化需要应用显式同步。外部服务随时可能变化，同快照比较只冻结本地部分。请在论文中分别标明原生、导入、混合三种条件。
+
+```python
+from cma import open_engine
+from cma.providers import embedding_model
+from langgraph.store.memory import InMemoryStore
+
+store = InMemoryStore(index={"dims": 128, "embed": embedding_model("local", dimensions=128),
+                             "fields": ["memory"]})
+native = open_engine("langgraph", client=store)
+native.add("poster is black", user_id="alice")
+print(native.search("poster", user_id="alice"))
+```

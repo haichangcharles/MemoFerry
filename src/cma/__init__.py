@@ -11,6 +11,7 @@ from .engines import (
     load_engine,
 )
 from .memory import MemoryView, project_memory
+from .native import mem0_retriever, open_engine
 from .pipeline import Projection, Turn, project
 from .plans import PLAN_API, ContextPlan
 from .postgres import PostgresStorage
@@ -27,6 +28,8 @@ from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "open_engine",
+    "mem0_retriever",
     "ThreadRoute",
     "ThreadView",
     "TurnRequest",

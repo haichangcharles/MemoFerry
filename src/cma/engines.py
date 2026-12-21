@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Callable
 
@@ -38,6 +38,8 @@ class RankRequest:
     limit: int
     version: str
     as_of: int | None
+    user_id: str = field(repr=False)
+    thread_id: str = field(repr=False)
     ranking: tuple[tuple[str, float], ...] = ()
 
 
@@ -167,7 +169,7 @@ def _ranking(value, records):
 
 def select_stage(engine, pools, limit):
     """Each stage can narrow and reorder its input, never expand it."""
-    stock, pool = pools
+    stock, pool, scope = pools
     query, as_of, diag, records = pool if engine.retriever else stock
     if engine.retriever:
         records = dict(list(records.items())[: engine.pool_size])
@@ -178,7 +180,7 @@ def select_stage(engine, pools, limit):
         if not stage or not records:
             continue
         request = RankRequest(
-            query, _read_records(records), limit, diag["version"], as_of, ranked
+            query, _read_records(records), limit, diag["version"], as_of, *scope, ranked
         )
         start = perf_counter()
         ranked = _ranking(stage.run(request), records)

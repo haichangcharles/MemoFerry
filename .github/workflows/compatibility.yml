@@ -37,6 +37,21 @@ jobs:
           python examples/verify_engine.py
           python -m playwright install --with-deps chromium --only-shell
           python examples/verify_ui.py
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install '.[mem0,langgraph,local]' qdrant-client==1.20.1
+          python -m pip check
+          python -m unittest discover -s tests -p test_native.py -v
+          python examples/verify_mem0.py
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 15

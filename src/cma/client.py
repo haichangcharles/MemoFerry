@@ -910,6 +910,7 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
             make_snapshot(pool_rows, "key" if key is not None else "eligible")
             if _pool_size
             else None,
+            scope,
         )
 
     def _project(self, policy, snapshot, override=None):

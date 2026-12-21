@@ -19,5 +19,13 @@ with Memory(":memory:") as m:
 - 需要确定性更新时，给前后两条消息传入相同的 `key="poster.color"`。自然语言自动识别只支持部分中英文表达。可用 `auto_update=False` 关闭。
 - 用户的带键记录之后紧跟的无键助手回复会绑定这条记录的版本。更新时旧回复从当前检索中退出。删除原记录会连带删除这些回复。若后续消息可能独立，可用 `link_replies=False` 关闭。
 - 交给模型的是 `context` 或 `messages()`。用 `history(id, **s)` 审计历史，用 `version="previous"` 取前一版，用 `as_of=seq` 查看指定写入时点。
-- `Memory` 默认使用 R33。切换策略只影响当前实例。升级包前先执行 `m.backup("before.db")`，在副本上验证。R59 需要未来实现并注册，详见[升级说明](upgrade.md)。
+- `Memory` 默认使用 R33。切换策略只影响当前实例。升级包前先执行 `m.backup("before.db")`，在副本上验证。新策略通过[独立插件接入](reader-api.md)。默认版本只代表此 SDK 的内置选择。
 - 默认用 448 个 UTF-8 字节限制上下文。传入真实分词函数后按 token 计。可选 LangChain 集成使用 `python -m pip install '.[langchain]'`。接入外部嵌入服务时须核对隐私和费用。
+
+## 0.19.0 常用操作
+
+- 用 `python -m cma.info` 查看本地安装版本、代码指纹、读取接口版本和 SQLite 目标版本。
+- 用 `m.upsert("海报用黑色", key="poster.color", metadata={"project": "海报"}, **s)` 写入状态。重复写入同一内容和元数据会返回 UNCHANGED。并发更新可指定 expected_revision。
+- 用 `m.compare("海报颜色", candidate="r26", where={"project": "海报"}, **s)` 对同一批候选运行两种策略。用 `m.search("海报颜色", policy="r26", **s)` 单次试用。两者都保持默认策略不变。
+- 在异步应用中使用 `async with AsyncMemory(...) as m`，对读写调用加 await，m.explain() 直接读取当前任务的诊断。取消等待后写入仍可能完成。
+- 从 Mem0 迁移时先核对[支持范围与保留策略](framework-parity.md)。本地 SDK 尚未提供服务鉴权和自动过期。

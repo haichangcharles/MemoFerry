@@ -13,19 +13,35 @@ class CMARetriever(BaseRetriever):
     _memory: Memory = PrivateAttr()
     _user_id: str = PrivateAttr()
     _thread_id: str = PrivateAttr()
+    _where: dict | None = PrivateAttr()
+    _policy: str | None = PrivateAttr()
     limit: int = Field(default=5, ge=1, le=128)
 
     def __init__(
-        self, memory: Memory, *, user_id: str, thread_id: str = "default", **options
+        self,
+        memory: Memory,
+        *,
+        user_id: str,
+        thread_id: str = "default",
+        where=None,
+        policy=None,
+        **options,
     ):
         super().__init__(**options)
         self._memory = memory
         self._user_id = user_id
         self._thread_id = thread_id
+        self._where = None if where is None else dict(where)
+        self._policy = policy
 
     def _get_relevant_documents(self, query: str, *, run_manager):
         view = self._memory.search(
-            query, user_id=self._user_id, thread_id=self._thread_id, limit=self.limit
+            query,
+            user_id=self._user_id,
+            thread_id=self._thread_id,
+            limit=self.limit,
+            where=self._where,
+            policy=self._policy,
         )
         if not view["context"]:
             return []

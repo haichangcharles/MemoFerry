@@ -18,6 +18,15 @@ def main(argv=None):
     add = subs.add_parser("add")
     add.add_argument("text", help="Use - to read from stdin")
     add.add_argument("--key")
+    upsert = subs.add_parser("upsert")
+    upsert.add_argument("text")
+    upsert.add_argument("--key", required=True)
+    upsert.add_argument("--metadata", type=json.loads)
+    upsert.add_argument("--expected-revision", type=int)
+    imp = subs.add_parser("import-mem0", help="Read one scoped JSON page from stdin")
+    imp.add_argument("--agent-id")
+    imp.add_argument("--run-id")
+    imp.add_argument("--on-conflict", choices=("error", "replace"), default="error")
     search = subs.add_parser("search")
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=5)
@@ -28,7 +37,21 @@ def main(argv=None):
     search.add_argument("--as-of", type=int)
     search.add_argument("--key")
     search.add_argument("--explain", action="store_true")
-    subs.add_parser("list").add_argument("--limit", type=int, default=100)
+    search.add_argument("--where", type=json.loads)
+    search.add_argument("--retrieval", choices=("ranked", "recent"), default="ranked")
+    listing = subs.add_parser("list")
+    listing.add_argument("--limit", type=int, default=100)
+    listing.add_argument("--where", type=json.loads)
+    compare = subs.add_parser("compare")
+    compare.add_argument("query")
+    compare.add_argument("--candidate", required=True)
+    compare.add_argument("--key")
+    compare.add_argument("--where", type=json.loads)
+    compare.add_argument("--as-of", type=int)
+    compare.add_argument("--budget", type=int, default=448)
+    compare.add_argument("--limit", type=int, default=5)
+    compare.add_argument("--version", default="auto")
+    compare.add_argument("--retrieval", choices=("ranked", "recent"), default="ranked")
     for action in ("history", "get", "update", "delete"):
         p = subs.add_parser(action)
         p.add_argument("id")
@@ -41,28 +64,49 @@ def main(argv=None):
     scope = dict(user_id=args.user, thread_id=args.thread)
     try:
         with Memory(args.storage, policy=args.policy) as memory:
-            if args.action in ("add", "update"):
+            if args.action in ("add", "update", "upsert"):
                 body = sys.stdin.read().rstrip("\n") if args.text == "-" else args.text
                 if args.action == "add":
                     out = memory.add(body, key=args.key, **scope)
+                elif args.action == "upsert":
+                    out = memory.upsert(
+                        body,
+                        key=args.key,
+                        metadata=args.metadata,
+                        expected_revision=args.expected_revision,
+                        **scope,
+                    )
                 else:
                     out = memory.update(
                         args.id, body, expected_revision=args.expected_revision, **scope
                     )
-            elif args.action == "search":
-                out = memory.search(
+            elif args.action == "import-mem0":
+                out = memory.import_mem0(
+                    json.load(sys.stdin),
+                    agent_id=args.agent_id,
+                    run_id=args.run_id,
+                    on_conflict=args.on_conflict,
+                    **scope,
+                )
+            elif args.action in ("search", "compare"):
+                compare_mode = args.action == "compare"
+                run = memory.compare if compare_mode else memory.search
+                out = run(
                     args.query,
                     limit=args.limit,
                     budget=args.budget,
                     version=args.version,
                     as_of=args.as_of,
                     key=args.key,
+                    where=args.where,
+                    retrieval=args.retrieval,
+                    **({"candidate": args.candidate} if compare_mode else {}),
                     **scope,
                 )
-                if args.explain:
+                if not compare_mode and args.explain:
                     out["explain"] = memory.explain()
             elif args.action == "list":
-                out = memory.get_all(limit=args.limit, **scope)
+                out = memory.get_all(limit=args.limit, where=args.where, **scope)
             elif args.action == "export":
                 out = memory.export(**scope)
             elif args.action == "restore":

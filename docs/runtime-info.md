@@ -17,6 +17,7 @@ does not satisfy a built-in requirement.
 - `sdk_files_sha256` covers the names, sizes and bytes of top-level package
   Python files and ranker.json on disk. Compare fresh interpreter runs.
   The digest excludes dependencies, plugins, the model, and user data.
+- `reader_api` is the contract expected by trusted reader entry points. The plugin distribution version and revision must be pinned separately.
 - `sqlite_target_schema` describes the store implementation. Inspect backups
   separately before a migration.
 - `memory_default` and `project_memory_default` describe two entry points.

@@ -39,6 +39,14 @@ def indexed(row):
     return " ".join(terms(key + " " + row["body"]))
 
 
+def _matches(encoded, where):
+    attrs = json.loads(encoded)
+    return all(
+        key in attrs and type(attrs[key]) is type(value) and attrs[key] == value
+        for key, value in json.loads(where).items()
+    )
+
+
 def public(row):
     return dict(
         id=row["mid"],
@@ -77,6 +85,7 @@ class Store:
             storage, isolation_level=None, timeout=10, check_same_thread=False
         )
         self.db.row_factory = sqlite3.Row
+        self.db.create_function("cma_matches", 2, _matches, deterministic=True)
         try:
             with self.transaction(True) as db:
                 db.execute("PRAGMA secure_delete=ON")
@@ -174,11 +183,27 @@ class Store:
         )
         return db.execute("DELETE FROM versions WHERE " + where, args).rowcount
 
-    def candidates(self, db, owner, thread, query, mode, as_of, key, limit):
+    def candidates(self, db, owner, thread, query, mode, as_of, key, limit, where=None):
         # Choose a revision before matching. A query about an obsolete value
         # must never pull that value back into the reader by lexical similarity.
         conditions = ["v.owner=:owner", "v.thread=:thread"]
         params = dict(owner=owner, thread=thread, stop=as_of, key=key, cap=limit)
+        if where is not None:
+            if (
+                not isinstance(where, dict)
+                or not where
+                or any(
+                    not isinstance(k, str)
+                    or not k
+                    or type(v) not in (str, float, int, bool, type(None))
+                    for k, v in where.items()
+                )
+            ):
+                raise ValueError(
+                    "where requires nonempty metadata keys and JSON scalars"
+                )
+            params["attrs"] = json.dumps(where, allow_nan=False)
+            conditions.append("cma_matches(v.attrs,:attrs)")
         if as_of is not None:
             conditions.append("v.seq<=:stop")
         if key is not None:
@@ -193,6 +218,7 @@ class Store:
             "(v.source_seq IS NULL OR EXISTS (SELECT 1 FROM versions parent "
             "WHERE parent.seq=v.source_seq AND parent.owner=v.owner AND parent.thread=v.thread AND parent.rev="
             + parent_rev
+            + (" AND cma_matches(parent.attrs,:attrs)" if where is not None else "")
             + "))"
         )
         tokens = list(dict.fromkeys(terms(query)))[:64] if query else []

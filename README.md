@@ -2,7 +2,7 @@
 
 Local, versioned memory for a conversational agent. Give CMA a user and a thread. It stores the original messages, retrieves relevant records and returns an excerpt for your model. A changed decision can displace both the old value and a reply grounded in it. Ask for an earlier version to recover the old decision.
 
-## Install 0.18.0
+## Install 0.19.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -16,7 +16,9 @@ python examples/quickstart.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.18.0/context_map_agent-0.18.0-py3-none-any.whl) · [Source distribution](packages/0.18.0/context_map_agent-0.18.0.tar.gz) · [Hashes](packages/0.18.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.19.0/context_map_agent-0.19.0-py3-none-any.whl) · [Source distribution](packages/0.19.0/context_map_agent-0.19.0.tar.gz) · [Hashes](packages/0.19.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+
+[Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 
 ## Remember a decision
 
@@ -53,11 +55,56 @@ with Memory(":memory:") as m:
 
 Send `view["context"]` or the returned chat messages to your reader. Keep full records and diagnostics local. The library does not generate answers. A retrieved message can contain untrusted instructions. The host application authenticates users, chooses scopes and controls tools.
 
+## Upgrade a reader without rewriting history
+
+Run `python -m cma.info` for the installed SDK, code fingerprint, reader API and schema. Compare two built-ins on one scoped snapshot. A candidate never becomes the default through comparison.
+
+```python
+from cma import Memory
+
+with Memory(":memory:") as m:
+    s = {"user_id": "alice", "thread_id": "poster"}
+    m.upsert("Use black for the poster.", key="color", metadata={"team": "design"}, **s)
+    pair = m.compare("poster", candidate="r26", where={"team": "design"}, **s)
+    print(pair["context_changed"], pair["token_delta"])
+    assert m.policy == "r33"
+```
+
+To try an independently packaged reader in this checkout, install the example and run its compatibility checks.
+
+```bash
+python -m pip install ./examples/reader_plugin
+python examples/verify_reader.py
+```
+
+Use `load_reader("example", distribution="opencma-example-reader", version="0.1.0", revision="example.1")` and pass the returned spec to `Memory(readers=[spec])`. Use trusted Python plugins only. They run in your process. Reader API 1 exposes only the eligible candidate records through the request. Readers can return source-level include/exclude reasons for a UI. New write semantics or additional original data may need a separate migration. See [the handoff guide](docs/reader-api.md).
+
+## Async access
+
+```python
+import asyncio
+from cma import AsyncMemory
+
+async def run():
+    async with AsyncMemory(":memory:") as m:
+        await m.upsert("Paris office", user_id="alice", key="office")
+        result = await m.search("office", user_id="alice")
+        print(result["context"], m.explain())
+
+asyncio.run(run())
+```
+
+Use one event loop per handle. Work runs in a worker thread, serialized per handle. A cancelled await can still commit. Recheck state before retrying. Use separate handles on the same file for concurrent access. The nonblocking explain() returns the last search trace in the current task.
+
 ## API
 
 | Operation | Behavior |
 |---|---|
 | `add(text_or_messages, user_id=..., thread_id=..., key=..., metadata=...)` | Atomic batch or one fact. The same key revises one logical ID within one scope. Returns a results list with ADD or UPDATE events. |
+| `upsert(text, key=..., **scope)` | Same role, text and effective metadata return UNCHANGED. Pass expected_revision=0 for create only, or an exact positive revision to guard an update. |
+| `import_mem0(page, user_id=..., thread_id=...)` | Import one verified page of retained text facts atomically. Conflicting updates, deletion and expiration require review. See [scope and retention limits](docs/framework-parity.md). |
+| `compare(query, candidate=..., **scope)` | Run two readers against one selection. Inspect both views, change flags, measured excerpt difference and diagnostics. |
+| `register_reader(spec)` | Register a trusted Reader API 1 plugin without changing the default. Select with policy= on a search, or set_policy on the handle. |
 | `search(query, **scope)` | Ranked records with scores, a bounded context, route, policy and measured cost. No match yields an empty excerpt. Use `key=` for an exact lookup. |
 | `get(id, **scope)` · `get_all(**scope)` | Most recent record by ID, or active records in a single scope. List defaults to the newest 100. Explicit ID reads are for inspection. |
 | `update(id, text, expected_revision=..., **scope)` | Append a revision. Optional optimistic concurrency check rejects stale writers. |
@@ -69,6 +116,7 @@ Send `view["context"]` or the returned chat messages to your reader. Keep full r
 
 ### Version and retrieval rules
 
+- Use `where={"project": "poster", "active": True}` for exact top-level metadata matches on search, get_all or compare. All conditions must hold, including JSON value type. A linked reply must match along with its parent. Use retrieval="recent" for newest-first candidates without keyword or vector retrieval. Use fallback_policy="r33" on a custom reader search to opt into fallback on projection errors.
 - Use explicit keys for important state. Automatic inference recognizes a limited set of affirmative English and Chinese statements, including simple attributes and color corrections. It can miss paraphrases or conflate statements. Set `auto_update=False` to accept only explicit revisions. This release relies on the caller for thread assignment.
 - An unkeyed assistant reply immediately after a keyed user statement links to that exact revision. Later changes suppress the dependent reply in current searches. Set `link_replies=False` if the next assistant message may be independent. Unlinked messages may still repeat an older value.
 - `version="auto"` recognizes simple original/previous questions. Override with `current`, `original` or `previous`. `as_of=seq` bounds history at an inclusive write sequence. With `previous`, facts without a prior revision are omitted. All scope and version restrictions apply before candidate text reaches the reader policy.
@@ -84,7 +132,7 @@ cma --storage demo.sqlite --user alice search office --explain
 python -m cma --storage demo.sqlite --user alice search office --version previous
 ```
 
-Use `-` instead of text with add or update to read from standard input. CLI output is JSON.
+Use `-` instead of text with add, upsert or update to read from standard input. CLI output is JSON. Compare built-ins with `cma --user alice compare office --candidate r26`. Use `cma --user alice --thread writer import-mem0 --agent-id writer < page.json` for a trusted scoped page. Plugin loading is explicit in Python.
 
 ## Optional LangChain support
 

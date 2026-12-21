@@ -11,8 +11,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from ._store import Store, public
-from .memory import MemoryView, project_memory
+from .memory import project_memory
 from .pipeline import Turn
+from .readers import ReaderSpec, _decisions, _run_spec, _validate_view
 
 _BUILTINS = ("r26", "r29", "r30", "r31", "r32", "r33")
 _COLOR = r"(?:红|黑|白|蓝|绿|黄|紫|橙|粉|灰|棕)色"
@@ -131,6 +132,7 @@ class Memory:
         budget=448,
         count_tokens=None,
         policies=None,
+        readers=(),
         auto_update=True,
         embeddings=None,
         semantic_window=64,
@@ -139,6 +141,8 @@ class Memory:
         self._plugins = {}
         for name, fn in (policies or {}).items():
             self.register_policy(name, fn)
+        for spec in readers:
+            self.register_reader(spec)
         self._trace = ContextVar("cma_trace", default=None)
         self.set_policy(policy)
         self._budget = self._check_budget(budget)
@@ -184,11 +188,24 @@ class Memory:
             raise ValueError("Expected a new policy name and a callable")
         self._plugins[name] = projector
 
-    def set_policy(self, name):
+    def register_reader(self, spec):
+        """Register a versioned reader on this handle without switching its policy."""
+        if not isinstance(spec, ReaderSpec):
+            raise TypeError("Expected a ReaderSpec")
+        spec.validate()
+        name = spec.name.casefold()
+        if name in _BUILTINS or name in self._plugins:
+            raise ValueError("Reader name already registered")
+        self._plugins[name] = spec
+
+    def _resolve(self, name):
         name = _valid(name, "policy").casefold()
         if name not in _BUILTINS and name not in self._plugins:
             raise ValueError(f"Policy {name!r} is not installed")
-        self._policy = name
+        return name
+
+    def set_policy(self, name):
+        self._policy = self._resolve(name)
         self._trace.set(None)
 
     def backup(self, destination):
@@ -231,10 +248,59 @@ class Memory:
                 raise ValueError(
                     "Explicit keys apply to a single message and may not start with auto."
                 )
-        attrs = _attrs({} if metadata is None else metadata)
+        attrs = None if metadata is None else _attrs(metadata)
+        return self._write(scope, [(message, key, attrs) for message in messages])
+
+    def upsert(
+        self,
+        message,
+        *,
+        key,
+        user_id,
+        thread_id="default",
+        metadata=None,
+        expected_revision=None,
+    ):
+        """Keyed write. Identical state returns UNCHANGED within one write transaction."""
+        scope = _scope(user_id, thread_id)
+        if _valid(key, "key").startswith("auto."):
+            raise ValueError("An explicit key may not start with auto.")
+        if expected_revision is not None and (
+            type(expected_revision) is not int or expected_revision < 0
+        ):
+            raise ValueError("Expected a nonnegative revision")
+        if isinstance(message, str):
+            message = {"role": "user", "content": message}
+        attrs = None if metadata is None else _attrs(metadata)
+        return self._write(
+            scope, [(message, key, attrs)], dedup=True, expected=expected_revision
+        )
+
+    def import_mem0(
+        self,
+        payload,
+        *,
+        user_id,
+        thread_id,
+        agent_id=None,
+        run_id=None,
+        on_conflict="error",
+    ):
+        """Atomically ingest a scoped page of exported Mem0 facts. No network I/O."""
+        from .interop import mem0_rows
+
+        scope = _scope(user_id, thread_id)
+        if on_conflict not in ("error", "replace"):
+            raise ValueError("Use error or replace")
+        rows = mem0_rows(payload, *scope, agent_id, run_id)
+        return self._write(
+            scope, rows, dedup=True, reject_change=on_conflict == "error"
+        )
+
+    def _write(self, scope, items, *, dedup=False, expected=None, reject_change=False):
         results = []
         with self._store.transaction(True) as db:
-            for message in messages:
+            for message, key, attrs in items:
                 if not isinstance(message, dict) or message.get("role") not in (
                     "user",
                     "assistant",
@@ -267,6 +333,21 @@ class Memory:
                     ).fetchone()
                     if prior and prior["speaker"] != role:
                         raise ValueError("A key cannot change role")
+                if expected is not None and expected != (prior["rev"] if prior else 0):
+                    raise ValueError("Revision conflict")
+                if attrs is None:
+                    attrs = prior["attrs"] if prior else "{}"
+                if dedup and prior:
+                    equal = body == prior["body"] and json.dumps(
+                        json.loads(attrs), sort_keys=True
+                    ) == json.dumps(json.loads(prior["attrs"]), sort_keys=True)
+                    if equal:
+                        results.append(dict(public(prior), event="UNCHANGED"))
+                        continue
+                    if reject_change:
+                        raise ValueError(
+                            "Existing imported fact differs. Review before replacement"
+                        )
                 mid, rev = (
                     (prior["mid"], prior["rev"] + 1) if prior else (uuid4().hex, 1)
                 )
@@ -279,7 +360,7 @@ class Memory:
                         role,
                         slot,
                         body,
-                        attrs if metadata is not None or not prior else prior["attrs"],
+                        attrs,
                         _stamp(),
                     ),
                     source_seq=source,
@@ -303,7 +384,9 @@ class Memory:
                 )
             ]
 
-    def get_all(self, *, user_id=None, thread_id=None, filters=None, limit=100):
+    def get_all(
+        self, *, user_id=None, thread_id=None, filters=None, where=None, limit=100
+    ):
         self._limit(limit)
         with self._store.transaction() as db:
             rows = self._store.candidates(
@@ -314,6 +397,7 @@ class Memory:
                 None,
                 None,
                 limit,
+                where,
             )
             return {"results": [public(r) for r in rows]}
 
@@ -375,9 +459,80 @@ class Memory:
         self,
         query,
         *,
+        policy=None,
+        fallback_policy=None,
         user_id=None,
         thread_id=None,
         filters=None,
+        where=None,
+        retrieval="ranked",
+        limit=5,
+        version="auto",
+        key=None,
+        as_of=None,
+        budget=None,
+    ):
+        """Project one scoped snapshot. Reader overrides apply only to this call."""
+        self._trace.set(None)
+        selected = self._policy if policy is None else self._resolve(policy)
+        if fallback_policy is not None:
+            fallback_policy = self._resolve(fallback_policy)
+            if selected not in self._plugins or fallback_policy not in _BUILTINS:
+                raise ValueError(
+                    "Fallback requires a custom reader and a built-in backup"
+                )
+        snapshot = self._prepare(
+            query,
+            user_id=user_id,
+            thread_id=thread_id,
+            filters=filters,
+            where=where,
+            retrieval=retrieval,
+            limit=limit,
+            version=version,
+            key=key,
+            as_of=as_of,
+            budget=budget,
+        )
+        try:
+            result, trace = self._project(selected, snapshot)
+        except Exception as exc:
+            if fallback_policy is None or selected not in self._plugins:
+                raise
+            # Do not include the plugin exception message, which can contain text.
+            result, trace = self._project(fallback_policy, snapshot)
+            trace.update(fallback_from=selected, fallback_error=type(exc).__name__)
+        self._trace.set(trace)
+        return result
+
+    def compare(self, query, *, candidate, baseline=None, **options):
+        """Replay two readers on one snapshot, without changing the handle default."""
+        self._trace.set(None)
+        base = self._policy if baseline is None else self._resolve(baseline)
+        other = self._resolve(candidate)
+        if base == other:
+            raise ValueError("Choose two different policies")
+        snapshot = self._prepare(query, **options)
+        left, a = self._project(base, snapshot)
+        right, b = self._project(other, snapshot)
+        return dict(
+            baseline=left,
+            candidate=right,
+            context_changed=left["context"] != right["context"],
+            token_delta=right["token_count"] - left["token_count"],
+            ranking_changed=a["ranked_ids"] != b["ranked_ids"],
+            diagnostics=dict(baseline=a, candidate=b),
+        )
+
+    def _prepare(
+        self,
+        query,
+        *,
+        user_id=None,
+        thread_id=None,
+        filters=None,
+        where=None,
+        retrieval="ranked",
         limit=5,
         version="auto",
         key=None,
@@ -397,18 +552,33 @@ class Memory:
         if key is not None:
             _valid(key, "key")
         cap = self._budget if budget is None else self._check_budget(budget)
-        policy = self._policy
+        if retrieval not in ("ranked", "recent"):
+            raise ValueError("retrieval must be ranked or recent")
+        recent_only = retrieval == "recent"
         with self._store.transaction() as db:
-            rows = self._store.candidates(db, *scope, query, mode, as_of, key, limit)
-            use_vectors = self._embeddings is not None and key is None
+            rows = self._store.candidates(
+                db,
+                *scope,
+                None if recent_only else query,
+                mode,
+                as_of,
+                key,
+                limit,
+                where,
+            )
+            use_vectors = (
+                self._embeddings is not None and key is None and not recent_only
+            )
             recent = (
                 self._store.candidates(
-                    db, *scope, None, mode, as_of, None, self._window
+                    db, *scope, None, mode, as_of, None, self._window, where
                 )
                 if use_vectors
                 else []
             )
             backend = "fts5" if self._store.fts else "overlap"
+            if key is not None or recent_only:
+                backend = "key" if key is not None else "recent"
             # Fetch identity metadata under the same read snapshot. Embeddings
             # and policy callbacks execute outside the transaction.
             ids = list(dict.fromkeys(r["mid"] for r in [*rows, *recent]))
@@ -431,7 +601,6 @@ class Memory:
             k: [v for v in revisions[k] if v != rev] for k, rev in selection.items()
         }
         diagnostic = dict(
-            policy=policy,
             version=mode,
             backend=backend,
             budget=cap,
@@ -439,54 +608,78 @@ class Memory:
             revisions=selection,
             hidden_revisions=hidden,
         )
-        if not rows:
-            self._trace.set(
-                dict(diagnostic, route="empty", ranked_ids=[], token_count=0)
+        return query, as_of, diagnostic, {r["mid"]: public(r) for r in rows}
+
+    def _project(self, policy, snapshot):
+        query, as_of, diagnostic, records = snapshot
+        cap = diagnostic["budget"]
+        plugin = self._plugins.get(policy)
+        diagnostic = dict(deepcopy(diagnostic), policy=policy)
+        if isinstance(plugin, ReaderSpec):
+            diagnostic.update(
+                reader_revision=plugin.revision, reader_api=plugin.api_version
             )
+        if not records:
+            trace = dict(diagnostic, route="empty", ranked_ids=[], token_count=0)
             return dict(
                 results=[], context="", policy=policy, route="empty", token_count=0
+            ), trace
+        if isinstance(plugin, ReaderSpec):
+            view = _run_spec(
+                plugin,
+                records,
+                query,
+                diagnostic["version"],
+                as_of,
+                cap,
+                diagnostic["unit"],
+                self._count,
             )
-        records = {r["mid"]: public(r) for r in rows}
-        history = {}
-        for r in sorted(rows, key=lambda r: r["seq"]):
-            date = datetime.fromisoformat(r["stamp"])
-            history[r["mid"]] = Turn(
-                r["mid"],
-                r["speaker"],
-                r["body"],
-                date.strftime("%Y/%m/%d (%a) %H:%M"),
-                date.toordinal(),
-                r["seq"],
+        else:
+            view = self._legacy(
+                project_memory if plugin is None else plugin,
+                policy,
+                query,
+                records,
+                cap,
             )
-        fn = self._plugins.get(policy, project_memory)
-        view = fn(
-            query,
-            history,
-            tuple(records),
-            policy=policy,
-            budget=cap,
-            count_tokens=self._count,
-        )
-        if not isinstance(view, MemoryView) or view.policy != policy:
-            raise ValueError(
-                "Projector must return a MemoryView for the selected policy"
-            )
-        n = self._count(view.context)
-        if type(n) is not int or n != view.token_count or not 0 <= n <= cap:
-            raise ValueError("Invalid projector budget")
-        ranking = dict(view.ranking)
-        if len(ranking) != len(view.ranking) or ranking.keys() - records.keys():
-            raise ValueError("Projector returned invalid IDs")
-        results = [dict(records[k], score=v) for k, v in view.ranking]
-        self._trace.set(
-            dict(diagnostic, route=view.route, token_count=n, ranked_ids=list(ranking))
+        ranking = _validate_view(view, policy, records, self._count, cap)
+        if isinstance(plugin, ReaderSpec):
+            diagnostic["decisions"] = _decisions(view, records, ranking)
+        results = [dict(deepcopy(records[k]), score=v) for k, v in ranking.items()]
+        trace = dict(
+            diagnostic,
+            route=view.route,
+            token_count=view.token_count,
+            ranked_ids=list(ranking),
         )
         return dict(
             results=results,
             context=view.context,
             policy=policy,
             route=view.route,
-            token_count=n,
+            token_count=view.token_count,
+        ), trace
+
+    def _legacy(self, fn, policy, query, records, cap):
+        history = {}
+        for r in sorted(records.values(), key=lambda r: r["seq"]):
+            date = datetime.fromisoformat(r["created_at"])
+            history[r["id"]] = Turn(
+                r["id"],
+                r["role"],
+                r["memory"],
+                date.strftime("%Y/%m/%d (%a) %H:%M"),
+                date.toordinal(),
+                r["seq"],
+            )
+        return fn(
+            query,
+            history,
+            tuple(records),
+            policy=policy,
+            budget=cap,
+            count_tokens=self._count,
         )
 
     def explain(self):

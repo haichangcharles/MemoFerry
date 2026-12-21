@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- Add versioned reader plugins, pinned entry points, scoped source revisions, optional per-source explanations, same-snapshot comparison and explicit fallback.
+- Add AsyncMemory, typed metadata equality filters, transactional keyed upserts and scoped offline Mem0 imports. Extend the CLI and optional LangChain retriever.
+- Add runtime checks, a separately installable reader and cross-version replay scripts. SQLite schema 3, history v1 and the built-in algorithms and defaults are unchanged.
+- Projector outputs must have valid IDs, finite scores and a matching budget. Existing custom readers returning invalid output now raise before their output can reach a model.
+
 ## 0.18.0
 
 - Add persistent Memory, a JSON CLI, transactional updates, scoped history, scoped deletion, checkpoints and backup.

@@ -388,6 +388,35 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(docs, asyncio.run(r.ainvoke("poster")))
             self.assertFalse(CMARetriever(m, **C).invoke("poster"))
 
+    def test_filtered_reader_and_vector_scope(self):
+        from langchain_core.embeddings import Embeddings
+
+        from cma.langchain import CMARetriever
+
+        seen = []
+
+        class Offline(Embeddings):
+            def embed_documents(self, texts):
+                seen.extend(texts)
+                return [[1.0] for _ in texts]
+
+            def embed_query(self, text):
+                return [1.0]
+
+        with Memory(":memory:", embeddings=Offline()) as m:
+            m.add("poster red", key="poster", metadata={"project": "public"}, **A)
+            m.add("poster black", key="poster", metadata={"project": "public"}, **A)
+            m.add("poster private", metadata={"project": "other"}, **A)
+            where = {"project": "public"}
+            r = CMARetriever(m, **A, where=where, policy="r26", limit=1)
+            where.clear()
+            docs = asyncio.run(r.ainvoke("poster"))
+            self.assertEqual(seen, ["poster black"])
+            self.assertEqual(docs[0].metadata["policy"], "r26")
+            self.assertEqual(m.policy, "r33")
+            m.search("poster", retrieval="recent", **A)
+            self.assertEqual(seen, ["poster black"])
+
     def test_semantic_scope(self):
         from langchain_core.embeddings import Embeddings
 

@@ -27,6 +27,10 @@ with TemporaryDirectory() as tmp:
 
 ## Integrate a future reader
 
+For new code use [Reader API 1](reader-api.md). Install the reader as a separate trusted package, pin its identity, compare it on the same candidates and test rollback with the supplied scripts. SDK 0.19.0 preserves schema 3 and history v1. The example below covers the earlier callable interface.
+
+### Legacy callable interface
+
 A trusted projector receives a question, a mapping of permitted Turn objects and an ordered seed. It must accept the keywords policy, count_tokens and budget. It returns a MemoryView tagged with the registered name. The example delegates to an existing method to demonstrate the contract.
 
 ```python
@@ -49,5 +53,5 @@ There is no R59 implementation in this release. Unknown names fail before changi
 ## Data compatibility
 
 - Versions before 0.18 exposed a projection API. Continue to use that API with your Turn mapping if your application owns message IDs, original timestamps and session positions. Import original messages through add for a new managed store. It assigns fresh IDs and write times. A previously rendered excerpt cannot restore suppressed text.
-- The local schema upgrader handles earlier internal source-only and index layouts transactionally. Unrecognized databases and newer schema versions fail closed. The schema fixtures in the test suite exercise compatibility, not a claim about prior released databases.
+- The local schema upgrader handles earlier internal source-only and index layouts transactionally. Unrecognized databases and newer schema versions fail closed. The unit tests use schema fixtures. The separate examples/verify_upgrade.py script tests two installed package versions on a temporary database.
 - Keep a database backup for full recovery. Export is scoped to one user and thread. Restore accepts a new empty database so sequence numbers and references survive unchanged. Existing backup files are never overwritten.

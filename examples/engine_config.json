@@ -1,0 +1,19 @@
+{
+  "engine": "otter/cma",
+  "providers": {
+    "otter": {
+      "path": "otter.sqlite3",
+      "pin": {"distribution": "opencma-otter", "version": "0.1.0", "revision": "1"}
+    },
+    "cma": {"storage": "local.sqlite3"}
+  },
+  "hybrid": {"top_k": 10, "budget": 448},
+  "auto": {
+    "offers": {
+      "otter/native": {"quality": 0.7, "cost_usd": 0, "latency_ms": 2},
+      "otter/cma": {"quality": 0.8, "cost_usd": 0, "latency_ms": 8}
+    },
+    "max_cost_usd": 0,
+    "latency_weight": 0.1
+  }
+}

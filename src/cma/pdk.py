@@ -112,7 +112,53 @@ def main(argv=None):
             cmd.add_argument("--sha256", required=True)
         else:
             cmd.add_argument("query", nargs="?", default="")
+    for mode in ("serve", "benchmark"):
+        run = subs.add_parser(mode)
+        run.add_argument("config")
+        run.add_argument("--user", required=True)
+        run.add_argument("--thread", default="default")
+        if mode == "serve":
+            run.add_argument("--port", type=int, default=8766)
+            run.add_argument("--token-env", default="OPENCMA_TOKEN")
+            run.add_argument("--registry")
+            run.add_argument("--write", action="store_true")
+        else:
+            run.add_argument("cases")
+            run.add_argument("--engines", nargs="+", required=True)
+            run.add_argument("--limit", type=int, default=5)
     args = p.parse_args(argv)
+    if args.action in {"serve", "benchmark"}:
+        from .hub import OpenCMAMemory
+
+        with OpenCMAMemory.from_config(
+            args.config,
+            user_id=args.user,
+            thread_id=args.thread,
+            write=getattr(args, "write", False),
+        ) as hub:
+            if args.action == "benchmark":
+                from .leaderboard import leaderboard
+
+                cases = json.loads(Path(args.cases).read_text(encoding="utf-8"))
+                print(
+                    json.dumps(
+                        leaderboard(hub, cases, engines=args.engines, limit=args.limit),
+                        indent=2,
+                    )
+                )
+            else:
+                import os
+
+                import uvicorn
+
+                from .gateway import create_gateway
+                from .market import Marketplace
+
+                token = os.environ.get(args.token_env)
+                market = Marketplace(args.registry) if args.registry else None
+                app = create_gateway({token: hub}, marketplace=market)
+                uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
+        return
     if args.action in {"publish", "search", "install"}:
         import os
         from contextlib import ExitStack

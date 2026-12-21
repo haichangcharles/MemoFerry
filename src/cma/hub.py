@@ -36,15 +36,18 @@ class OpenCMAMemory(BoundRouter):
         registry=None,
         write=True,
         hybrid=None,
+        auto=None,
     ):
         scope = _scope(user_id, thread_id)
-        default = _route(engine)
+        default = "auto" if engine == "auto" else _route(engine)
+        if default == "auto" and (providers is None or auto is None):
+            raise ValueError("Auto requires providers and a policy")
         if providers is None:
             providers = {default.split("/")[0]: {}}
         if (
             not isinstance(providers, dict)
             or type(write) is not bool
-            or default.split("/")[0] not in providers
+            or (default != "auto" and default.split("/")[0] not in providers)
         ):
             raise ValueError("Declare the selected engine in providers")
         if hybrid is not None and not isinstance(hybrid, dict):
@@ -69,7 +72,7 @@ class OpenCMAMemory(BoundRouter):
                     routes[name + "/native"] = Route(native, writable=can_write)
                     mixed = HybridEngine(native, **(hybrid or {}))
                     routes[name + "/cma"] = Route(mixed, writable=can_write)
-            super().__init__(routes, scope, write, default)
+            super().__init__(routes, scope, write, default, auto=auto)
             self._stack = stack.pop_all()
             self._closed = False
 
@@ -81,6 +84,7 @@ class OpenCMAMemory(BoundRouter):
             "engine",
             "providers",
             "hybrid",
+            "auto",
         }:
             raise ValueError("Expected a trusted engine configuration")
         return cls(**config, user_id=user_id, thread_id=thread_id, **options)

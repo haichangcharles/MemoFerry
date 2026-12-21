@@ -12,6 +12,7 @@ from uuid import uuid4
 from .backends import namespace
 from .client import Memory, _valid
 from .native import _check_client, _check_limit, _scope
+from .selection import AutoPolicy
 
 ROUTER_API = 1
 
@@ -136,7 +137,14 @@ class MemoryRouter:
         self._default = default
 
     def bind(
-        self, *, user_id, thread_id="default", allow=None, write=False, default=None
+        self,
+        *,
+        user_id,
+        thread_id="default",
+        allow=None,
+        write=False,
+        default=None,
+        auto=None,
     ):
         scope = _scope(user_id, thread_id)
         if allow is None:
@@ -147,15 +155,29 @@ class MemoryRouter:
         if len(set(names)) != len(names) or any(k not in self._routes for k in names):
             raise ValueError("Unknown or duplicate route")
         selected = self._default if default is None else _name(default)
-        if default is not None and selected not in names:
+        if (
+            default is not None
+            and selected not in names
+            and not (selected == "auto" and auto is not None)
+        ):
             raise PermissionError("Default route outside grant")
-        if selected not in names:
+        if selected not in names and not (selected == "auto" and auto is not None):
             selected = names[0] if len(names) == 1 else None
-        return BoundRouter({k: self._routes[k] for k in names}, scope, write, selected)
+        return BoundRouter(
+            {k: self._routes[k] for k in names}, scope, write, selected, auto=auto
+        )
 
 
 class BoundRouter:
-    def __init__(self, routes, scope, write, default):
+    def __init__(self, routes, scope, write, default, *, auto=None):
+        self._auto = AutoPolicy(**auto) if isinstance(auto, dict) else auto
+        if self._auto is not None and (
+            not isinstance(self._auto, AutoPolicy)
+            or "auto" in routes
+            or set(self._auto.offers) - set(routes)
+        ):
+            raise ValueError("Auto policy requires explicit permitted routes")
+        self._history = {}
         self._routes = MappingProxyType(routes)
         self._scope = scope
         self._write = write
@@ -175,6 +197,7 @@ class BoundRouter:
             default=self._default,
             engines=engines,
             binding=namespace(*self._scope),
+            auto_search=self._auto is not None,
         )
 
     def usage(self):
@@ -182,8 +205,25 @@ class BoundRouter:
         with self._lock:
             return {k: dict(v) for k, v in self._totals.items()}
 
-    def _record(self, key, elapsed, failed, tokens):
+    def rank_routes(self, *, filtered=False):
+        if not self._auto:
+            raise ValueError("No auto policy configured")
         with self._lock:
+            history = dict(self._history)
+        return self._auto.rank(self.catalog()["engines"], history, filtered=filtered)
+
+    def _record(self, key, elapsed, failed, tokens, *, search=False):
+        with self._lock:
+            if search:
+                prev = self._history.get(key, {})
+                self._history[key] = dict(
+                    latency_ms=round(
+                        0.8 * prev.get("latency_ms", elapsed) + 0.2 * elapsed, 3
+                    ),
+                    failure_rate=round(
+                        0.8 * prev.get("failure_rate", 0) + 0.2 * int(failed), 6
+                    ),
+                )
             v = self._totals.setdefault(
                 key,
                 dict(
@@ -214,6 +254,17 @@ class BoundRouter:
         return name
 
     def _run(self, operation, payload, engine, limit=None, fallback=(), where=None):
+        auto = (
+            self._auto is not None
+            and (self._default if engine is None else engine) == "auto"
+        )
+        if auto:
+            if operation != "search" or fallback:
+                raise ValueError(
+                    "Auto selects a single search route. Use an explicit target for other operations"
+                )
+            ranking = self.rank_routes(filtered=where is not None)
+            engine = ranking[0]["engine"]
         primary = self._resolve(engine, operation)
         if not isinstance(fallback, (list, tuple)) or len(fallback) > 3:
             raise ValueError("At most three explicit fallback routes")
@@ -261,7 +312,7 @@ class BoundRouter:
                 tokens = _counts(data.get("usage"))
             except Exception as exc:
                 elapsed = round((perf_counter() - started) * 1000, 3)
-                self._record(key, elapsed, True, None)
+                self._record(key, elapsed, True, None, search=operation == "search")
                 if operation != "search" or key == keys[-1] or not _transient(exc):
                     raise
                 receipts.append(
@@ -269,14 +320,15 @@ class BoundRouter:
                 )
                 continue
             elapsed = round((perf_counter() - started) * 1000, 3)
-            self._record(key, elapsed, False, tokens)
+            self._record(key, elapsed, False, tokens, search=operation == "search")
             receipts.append(dict(engine=key, status="ok", elapsed_ms=elapsed))
             return dict(
                 data,
                 routing=dict(
                     id=uuid4().hex,
                     api_version=ROUTER_API,
-                    requested=primary,
+                    requested="auto" if auto else primary,
+                    **({"candidates": ranking} if auto else {}),
                     engine=key,
                     provider=route.provider,
                     operation=operation,

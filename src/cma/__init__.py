@@ -14,6 +14,7 @@ from .engines import (
 from .federation import external_retriever
 from .hub import OpenCMAMemory
 from .interchange import FactPage, TransferInterrupted, export_facts
+from .leaderboard import leaderboard
 from .market import Marketplace
 from .memory import MemoryView, project_memory
 from .native import mem0_retriever, open_engine
@@ -39,10 +40,13 @@ from .readers import (
 )
 from .remote import RemoteProvider, RouterClient
 from .router import ROUTER_API, MemoryRouter, ProviderUnavailable, Route
+from .selection import AutoPolicy
 from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "AutoPolicy",
+    "leaderboard",
     "Marketplace",
     "FactPage",
     "TransferInterrupted",

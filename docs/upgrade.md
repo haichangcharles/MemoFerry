@@ -2,6 +2,8 @@
 
 A package release, SQLite schema and reader policy have separate versions. Installing a new package does not select a future experiment. Pin the package and the desired policy in your application.
 
+SDK 0.24 adds [Studio and workspace transfer](studio.md). Local reader defaults, SQLite and PostgreSQL versions are unchanged. The operator interface has its own scoped credentials. Keep the prior gateway for fixed multi-tenant grants. A pre-upgrade backup is still needed when reverting managed data to an older storage schema. Studio archives contain historical plaintext. Store them privately.
+
 SDK 0.23 adds the [provider protocol](provider-guide.md), plugin marketplace and optional HTTP console. Existing SQLite schemas and default readers are unchanged. Package upgrades do not migrate third-party stores. Upgrade the gateway before mounting it as a named remote provider.
 
 SDK 0.22 adds the optional [Router API 1](router.md), native providers and richer metadata predicates. Existing SDK histories need no conversion from 0.21. Switching databases or providers requires separate export, authorization and import. Keep using the existing service entry point for the Context Map UI.

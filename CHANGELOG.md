@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0
+
+- Add [Studio](docs/studio.md), a local interface for batch setup, source selection, native and CMA reads, explicit writes, feedback and file transfer. Ship the source launcher and a reviewed offline Otter sample with its digest.
+- Discover installed packages, accept operator-reviewed extension catalogs, support an optional pinned MemCog download and map JSON POST services through a form. Service deployment and model provisioning remain independent.
+- Learn from scoped search receipts when enabled. Studio limits automatic reads to the active store. Add transactional workspace interchange between SQLite and PostgreSQL with explicit access ceilings.
+- Keep reader R33, existing schema versions, standalone gateway behavior and SDK defaults. [Evidence and limits](docs/verification-0.24.md).
+
 ## 0.23.0
 
 - Add Provider API 1 with independently distributed entry points, application-local registration, optional package pins, a project generator and compatibility checks. Installed packages load only on explicit selection.

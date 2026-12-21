@@ -1,3 +1,4 @@
+include Start.command start_studio.py
 include README.md CHANGELOG.md
 recursive-include examples *.py *.toml *.json *.mjs
 prune examples/reader_plugin/build

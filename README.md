@@ -2,9 +2,25 @@
 
 **One API for memory and context engines.** Route each request to a native provider or combine its retrieval with CMA's version tracking, lifecycle rules and context compiler. Run the router inside an application or behind your own HTTP gateway. The default local engine runs offline.
 
+[Studio guide · 中文](docs/studio.md) · [Browser and provider checks](docs/verification-0.24.md) · [Public catalog](src/cma/catalog.json)
+
+## Open Studio
+
+[Download the project](https://github.com/haichangcharles/OpenCMAmemory/archive/refs/heads/main.zip) and unzip it. On macOS, open **Start.command**. On Linux or macOS with Python 3.10+ you can also run the following from the checkout.
+
+```bash
+python3 start_studio.py
+```
+
+The launcher prepares a project-local environment and opens the browser. Activate **Otter** to try local memory, write a note, search it, then switch **CMA 混合** on. Compare the two views of one store without copying data. Choose **批量接入** to connect several sources together.
+
+- Hindsight and EverMemOS require running services. Add the address and credentials as needed. MemCog supports a pinned checkout from the UI with Git and Python 3.12+ on macOS or Linux. Model-backed writes require a local inference endpoint.
+- A third-party package can supply an installed provider or a reviewed marketplace card. An ordinary JSON POST service can map its request, results and optional write receipt using a form. The gateway checks scope fields on each returned record.
+- Rate a search and opt into automatic selection within the active source. Export a current page from another engine, or transfer a complete managed workspace with version history, dependencies, events and cached vectors. [Limits and examples](docs/studio.md).
+
 [Install a provider](docs/provider-guide.md) · [Router API](docs/router.md) · [Provider tests](docs/verification-0.23.md) · [中文说明](docs/zh.md)
 
-## Install 0.23.0
+## Install 0.24.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -19,7 +35,7 @@ python examples/router.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.23.0/context_map_agent-0.23.0-py3-none-any.whl) · [Source distribution](packages/0.23.0/context_map_agent-0.23.0.tar.gz) · [Hashes](packages/0.23.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.24.0/context_map_agent-0.24.0-py3-none-any.whl) · [Source distribution](packages/0.24.0/context_map_agent-0.24.0.tar.gz) · [Hashes](packages/0.24.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 
@@ -85,7 +101,7 @@ with Memory(":memory:") as local:
 
 These two routes share a local history. To use other providers, register their clients with `open_engine`. [Multi-provider gateway example](examples/verify_router.py) · [Ten-route concurrency check](docs/verification-0.22.md#ten-routes-in-one-process) · [Run an HTTP client and server](examples/gateway_demo.py). Install `.[server,router]` for the gateway demo. The registry and the gateway are self-hosted. Switching providers leaves their data in place. A managed route needs an explicit import or an agreed data source.
 
-## Framework 0.23
+## Framework 0.24
 
 Use the same trusted CMA implementation with the SDK, service or agent host. The SDK executes proposals and checks revisions. Thread inference, semantic conflict decisions and learning belong to the supplied algorithm. The stable default remains R33. No model or hosted service is enabled by default.
 

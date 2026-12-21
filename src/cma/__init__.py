@@ -1,7 +1,7 @@
 """Context Map Agent. The legacy R10 API remains available."""
 
 from .async_client import AsyncMemory
-from .backends import MemCogClient
+from .backends import HindsightSession, MemCogClient
 from .client import Memory
 from .engines import (
     ENGINE_API,
@@ -36,6 +36,7 @@ __all__ = [
     "Route",
     "ProviderUnavailable",
     "external_retriever",
+    "HindsightSession",
     "MemCogClient",
     "open_engine",
     "mem0_retriever",

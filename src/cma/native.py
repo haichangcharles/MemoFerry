@@ -169,7 +169,9 @@ def open_engine(name="cma", *, client=None, **options):
         return Mem0Engine(client)
     if name == "langgraph":
         return LangGraphEngine(client)
-    raise ValueError("Expected cma, mem0 or langgraph with appropriate options")
+    raise ValueError(
+        "Expected cma, mem0, langgraph, hindsight, everos or memcog with appropriate options"
+    )
 
 
 def mem0_retriever(client, *, top_k=64):

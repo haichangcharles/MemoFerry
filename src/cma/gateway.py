@@ -25,11 +25,13 @@ class Question(Selection):
 
 
 class Search(Question):
+    where: dict | None = None
     limit: int = Field(default=5, ge=1, le=128)
     fallback: list[str] = Field(default_factory=list, max_length=3)
 
 
 class ListPage(Selection):
+    where: dict | None = None
     limit: int = Field(default=64, ge=1, le=128)
 
 

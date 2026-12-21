@@ -83,6 +83,65 @@ class TestRouter(unittest.TestCase):
         self.assertIsNone(self.app.usage()["local/cma"]["reported_tokens"])
         self.assertNotIn("Atlas", str(self.app.usage()))
 
+    def test_managed_filters_require_support_on_every_route(self):
+        where = {"priority": {"$gte": 4}}
+        self.m.add(
+            "Atlas graphics", metadata={"priority": 4}, user_id="me", thread_id="a"
+        )
+        self.assertEqual(len(self.app.get_all(where=where)["results"]), 1)
+        self.assertIn("graphics", self.app.search("Atlas", where=where)["context"])
+        self.assertNotIn("black", self.app.search("Atlas", where=where)["context"])
+        self.assertFalse(self.app.catalog()["engines"]["third"]["metadata_filters"])
+        self.assertRaises(
+            ValueError, self.app.search, "private", where=where, fallback=["third"]
+        )
+        self.assertRaises(
+            ValueError, self.app.search, "private", where=where, engine="third"
+        )
+        self.assertFalse(self.native.calls)
+
+    def test_hindsight_one_loop_across_gateway_workers(self):
+        import asyncio
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from cma import HindsightSession
+
+        loops = []
+
+        class Client:
+            def __init__(self, **kwargs):
+                loops.append(asyncio.get_event_loop())
+
+            def recall(self, **opts):
+                loops.append(asyncio.get_event_loop())
+                return 1
+
+            retain = recall
+            close = recall
+
+        with patch.dict(
+            sys.modules, hindsight_client=SimpleNamespace(Hindsight=Client)
+        ):
+            with HindsightSession(base_url="test") as h:
+                h.retain()
+                with ThreadPoolExecutor(4) as pool:
+                    self.assertEqual(sum(pool.map(lambda i: h.recall(), range(8))), 8)
+            h.close()
+            self.assertRaises(RuntimeError, h.recall)
+        self.assertEqual(len(loops), 11)
+        self.assertEqual(len(set(loops)), 1)
+        self.assertTrue(loops[0].is_closed())
+
+    def test_native_capability_can_restrict_grants(self):
+        self.native.supported_operations = ("search",)
+        self.assertEqual(
+            self.app.catalog()["engines"]["third"]["operations"], ["search"]
+        )
+        self.assertRaises(PermissionError, self.app.add, "x", engine="third")
+        self.assertFalse(self.native.calls)
+
     def test_one_write_attempt(self):
         self.native.error = TimeoutError("uncertain")
         self.assertRaises(TimeoutError, self.app.add, "private", engine="third")
@@ -147,6 +206,23 @@ class TestRouter(unittest.TestCase):
                 c.post("/v1/memories", json={"text": "travel"}).status_code, 200
             )
             self.assertEqual(len(c.post("/v1/list", json={}).json()["results"]), 2)
+            where = {"color": {"$exists": True}}
+            self.assertEqual(
+                c.post("/v1/list", json={"where": where}).json()["results"], []
+            )
+            self.assertEqual(
+                c.post("/v1/search", json={"query": "Atlas", "where": where}).json()[
+                    "results"
+                ],
+                [],
+            )
+            self.assertEqual(
+                c.post(
+                    "/v1/search",
+                    json={"query": "Atlas", "where": where, "fallback": ["third"]},
+                ).status_code,
+                422,
+            )
             self.native.error = TimeoutError("do not leak")
             failed = c.post("/v1/search", json={"query": "q", "engine": "third"})
             self.assertEqual(failed.status_code, 503)

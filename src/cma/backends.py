@@ -52,6 +52,74 @@ def _page(rows, limit):
     return dict(results=rows[:limit])
 
 
+class HindsightSession:
+    """Keep the synchronous official SDK and its aiohttp session on one event loop.
+
+    Use one context per server configuration. Construct it in the serving process.
+    """
+
+    def __init__(self, **options):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Lock
+
+        from hindsight_client import Hindsight
+
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hindsight")
+        self._lock = Lock()
+        self._closed = False
+
+        def start():
+            self._loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(self._loop)
+            try:
+                return Hindsight(**options)
+            except BaseException:
+                self._loop.close()
+                raise
+
+        try:
+            self._sdk = self._pool.submit(start).result()
+        except BaseException:
+            self._pool.shutdown()
+            raise
+
+    def _call(self, method, options):
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Closed Hindsight session")
+            pending = self._pool.submit(method, **options)
+        return pending.result()
+
+    def retain(self, **options):
+        return self._call(self._sdk.retain, options)
+
+    def recall(self, **options):
+        return self._call(self._sdk.recall, options)
+
+    def close(self):
+        def shutdown():
+            try:
+                self._sdk.close()
+            finally:
+                self._loop.close()
+
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            try:
+                self._pool.submit(shutdown).result()
+            finally:
+                self._pool.shutdown()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
 class HindsightEngine:
     name = "hindsight"
 
@@ -231,6 +299,10 @@ class MemCogClient:
         self.max_tokens = max_tokens
         self.timeout = timeout
         self._check()
+
+    @property
+    def supported_operations(self):
+        return ("search", "answer", "add") if self.base_url else ("search",)
 
     def _check(self):
         def git(*args):

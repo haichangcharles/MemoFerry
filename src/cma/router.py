@@ -55,6 +55,7 @@ class Route:
         result = dict(
             provider=self.provider,
             mode="managed" if self.engine else "native",
+            metadata_filters=bool(self.engine),
             operations=["search"] + (["add"] if self.writable else []),
         )
         if self.engine:
@@ -63,6 +64,11 @@ class Route:
             result["operations"].append("get_all")
         if callable(getattr(self.client, "answer", None)):
             result["operations"].append("answer")
+        supported = getattr(self.client, "supported_operations", None)
+        if supported is not None:
+            result["operations"] = [
+                op for op in result["operations"] if op in supported
+            ]
         return result
 
 
@@ -190,13 +196,20 @@ class BoundRouter:
             raise PermissionError("Operation unavailable for this grant")
         return name
 
-    def _run(self, operation, payload, engine, limit=None, fallback=()):
+    def _run(self, operation, payload, engine, limit=None, fallback=(), where=None):
         primary = self._resolve(engine, operation)
         if not isinstance(fallback, (list, tuple)) or len(fallback) > 3:
             raise ValueError("At most three explicit fallback routes")
         keys = [primary] + [self._resolve(_name(k), operation) for k in fallback]
         if len(set(keys)) != len(keys):
             raise ValueError("Duplicate route")
+        if where is not None:
+            if (
+                not isinstance(where, dict)
+                or not where
+                or any(not self._routes[key].engine for key in keys)
+            ):
+                raise ValueError("Metadata filters require managed routes throughout")
         if limit is not None:
             _check_limit(limit)
         args = () if operation == "get_all" else (_valid(payload, operation),)
@@ -206,6 +219,8 @@ class BoundRouter:
             options = dict(user_id=self._scope[0], thread_id=self._scope[1])
             if limit is not None:
                 options["limit"] = limit
+            if where is not None:
+                options["where"] = where
             if route.engine and operation == "search":
                 options["engine"] = route.engine
             started = perf_counter()
@@ -258,11 +273,11 @@ class BoundRouter:
         """One explicit target. Managed writes are raw Memory.add calls."""
         return self._run("add", text, engine)
 
-    def search(self, query, *, engine=None, limit=5, fallback=()):
-        return self._run("search", query, engine, limit, fallback)
+    def search(self, query, *, engine=None, limit=5, fallback=(), where=None):
+        return self._run("search", query, engine, limit, fallback, where)
 
-    def get_all(self, *, engine=None, limit=64):
-        return self._run("get_all", None, engine, limit)
+    def get_all(self, *, engine=None, limit=64, where=None):
+        return self._run("get_all", None, engine, limit, where=where)
 
     def answer(self, query, *, engine=None):
         return self._run("answer", query, engine)

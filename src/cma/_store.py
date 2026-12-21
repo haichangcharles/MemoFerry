@@ -200,22 +200,15 @@ class Store:
         params = dict(
             owner=owner, thread=thread, stop=as_of, key=key, cap=limit, now=time.time()
         )
+        parent_filter = ""
         if where is not None:
-            if (
-                not isinstance(where, dict)
-                or not where
-                or any(
-                    not isinstance(k, str)
-                    or not k
-                    or type(v) not in (str, float, int, bool, type(None))
-                    for k, v in where.items()
-                )
-            ):
-                raise ValueError(
-                    "where requires nonempty metadata keys and JSON scalars"
-                )
-            params["attrs"] = json.dumps(where, allow_nan=False)
-            conditions.append("cma_matches(v.attrs,:attrs)")
+            from .filters import compile_where
+
+            template = compile_where(
+                where, params, postgres=getattr(db, "postgres", False)
+            )
+            conditions.append(template.replace("__attrs__", "v.attrs"))
+            parent_filter = " AND " + template.replace("__attrs__", "parent.attrs")
         if as_of is not None:
             conditions.append("v.seq<=:stop")
         if key is not None:
@@ -230,7 +223,7 @@ class Store:
             "(v.source_seq IS NULL OR EXISTS (SELECT 1 FROM versions parent "
             "WHERE parent.seq=v.source_seq AND parent.owner=v.owner AND parent.thread=v.thread AND NOT EXISTS (SELECT 1 FROM cma_states t WHERE t.mid=parent.mid AND (t.inactive=1 OR t.expires<=:now)) AND parent.rev="
             + parent_rev
-            + (" AND cma_matches(parent.attrs,:attrs)" if where is not None else "")
+            + parent_filter
             + "))"
         )
         tokens = list(dict.fromkeys(terms(query)))[:64] if query else []

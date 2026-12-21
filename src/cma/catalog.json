@@ -1,0 +1,15 @@
+{
+  "format": "opencma.catalog.v1",
+  "providers": [
+    {
+      "name": "otter",
+      "title": "Otter",
+      "summary": "离线全文检索，记忆保存在此设备。无需账号或模型。",
+      "filename": "opencma_otter-0.2.0-py3-none-any.whl",
+      "version": "0.2.0",
+      "sha256": "5cd361ff4174492ab5921c790abe3d336cc9645f3e6ed439ada929f5dc5ec721",
+      "database": "path",
+      "fields": []
+    }
+  ]
+}

@@ -99,6 +99,13 @@ def main(argv=None):
         required=True,
         help="Allow three writes to temporary scopes",
     )
+    review = subs.add_parser("approve")
+    review.add_argument("--registry", required=True)
+    review.add_argument("--sha256", required=True)
+    review.add_argument("--database")
+    review.add_argument(
+        "--form", help="Trusted JSON file with title, summary and fields"
+    )
     publish = subs.add_parser("publish")
     publish.add_argument("wheel")
     publish.add_argument("--registry", required=True)
@@ -159,7 +166,20 @@ def main(argv=None):
                 app = create_gateway({token: hub}, marketplace=market)
                 uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
         return
-    if args.action in {"publish", "search", "install"}:
+    if args.action == "approve":
+        from .catalog import approve
+
+        options = (
+            json.loads(Path(args.form).read_text(encoding="utf8")) if args.form else {}
+        )
+        if not isinstance(options, dict) or set(options) - {
+            "title",
+            "summary",
+            "fields",
+        }:
+            p.error("Expected title, summary, fields")
+        result = approve(args.registry, args.sha256, database=args.database, **options)
+    elif args.action in {"publish", "search", "install"}:
         import os
         from contextlib import ExitStack
 

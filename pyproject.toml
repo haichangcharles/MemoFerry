@@ -17,6 +17,7 @@ where = ["src"]
 cma = ["ranker.json", "map.html"]
 
 [project.optional-dependencies]
+router = ["httpx>=0.27,<1"]
 everos = ["httpx>=0.27,<1"]
 memcog = ["openai>=1.68,<4","requests>=2.32,<3"]
 hindsight = ["hindsight-client==1.3.3"]

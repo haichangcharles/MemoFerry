@@ -167,6 +167,36 @@ class Federation(unittest.TestCase):
         c.rows *= 2
         self.assertRaises(ValueError, n.search, "Atlas", **S)
 
+    def test_failed_flush_keeps_receipt(self):
+        from cma import WriteUnconfirmed
+
+        c = Ever()
+        first = c.post
+
+        def flaky(path, json):
+            if path.endswith("/flush"):
+                raise TimeoutError("contains provider details")
+            return first(path, json)
+
+        with patch.object(c, "post", side_effect=flaky):
+            with self.assertRaises(WriteUnconfirmed) as result:
+                open_engine("everos", client=c).add("private", **S)
+        self.assertEqual(result.exception.session_id, c.calls[0][1]["session_id"])
+        self.assertNotIn("private", str(result.exception))
+        self.assertEqual(len(c.calls), 1)
+
+    def test_inventory_cannot_bypass_live_validation(self):
+        from cma import MemoryRouter, Route
+
+        self.m.import_external(self.backend, "Atlas", **S)
+        self.bank.items.clear()
+        app = MemoryRouter(
+            {"mixed": self.m, "n": Route(self.backend, search_only=True)}
+        ).bind(**S, write=True)
+        self.assertFalse(app.search("Atlas", engine="mixed")["results"])
+        self.assertRaises(PermissionError, app.get_all, engine="mixed")
+        self.assertRaises(PermissionError, app.add, "text", engine="n")
+
     def test_async_import(self):
         async def run():
             async with AsyncMemory(

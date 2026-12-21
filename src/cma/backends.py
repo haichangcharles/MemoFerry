@@ -52,6 +52,23 @@ def _page(rows, limit):
     return dict(results=rows[:limit])
 
 
+class WriteUnconfirmed(RuntimeError):
+    """An upstream session may have persisted. Inspect it before another write."""
+
+    def __init__(self, provider, session_id):
+        if (
+            provider not in ("everos", "memcog")
+            or len(session_id) != 32
+            or any(c not in "0123456789abcdef" for c in session_id)
+        ):
+            raise ValueError("Unexpected provider write reference")
+        self.provider = provider
+        self.session_id = session_id
+        super().__init__(
+            f"{provider} session {session_id} may be partially written. Inspect before retrying."
+        )
+
+
 class HindsightSession:
     """Keep the synchronous official SDK and its aiohttp session on one event loop.
 
@@ -200,28 +217,30 @@ class EverOSEngine:
         owner = namespace(user_id, thread_id)
         sid = uuid4().hex
         opts = dict(app_id="opencma", project_id=owner, session_id=sid)
-        data = self._post(
-            "add",
-            **opts,
-            messages=[
-                dict(
-                    sender_id=owner,
-                    role="user",
-                    timestamp=time.time_ns() // 1000000,
-                    content=_valid(text, "text"),
-                )
-            ],
-        )
-        if data.get("message_count") != 1:
-            raise RuntimeError("Unexpected EverOS receipt")
+        text = _valid(text, "text")
+        try:
+            data = self._post(
+                "add",
+                **opts,
+                messages=[
+                    dict(
+                        sender_id=owner,
+                        role="user",
+                        timestamp=time.time_ns() // 1000000,
+                        content=text,
+                    )
+                ],
+            )
+        except Exception as exc:
+            raise WriteUnconfirmed(self.name, sid) from exc
+        if not isinstance(data, dict) or data.get("message_count") != 1:
+            raise WriteUnconfirmed(self.name, sid)
         # Session ID is returned on partial success. Never retry a write blindly.
         try:
             flushed = self._post("flush", **opts)
             state = flushed["status"]
         except Exception as exc:
-            raise RuntimeError(
-                f"EverOS accepted session {sid} but flush was not confirmed"
-            ) from exc
+            raise WriteUnconfirmed(self.name, sid) from exc
         return dict(results=[dict(id=sid, event="FLUSH", kind="session", status=state)])
 
     def search(self, query, *, user_id, thread_id="default", limit=5):
@@ -347,21 +366,28 @@ class MemCogClient:
 
         with (root / ".opencma.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            process = subprocess.run(
-                [
-                    self.python,
-                    "-I",
-                    "-B",
-                    str(Path(__file__).with_name("_memcog_worker.py")),
-                ],
-                input=json.dumps(req),
-                text=True,
-                capture_output=True,
-                cwd=root,
-                env=child_env,
-                timeout=self.timeout,
-            )
+            try:
+                process = subprocess.run(
+                    [
+                        self.python,
+                        "-I",
+                        "-B",
+                        str(Path(__file__).with_name("_memcog_worker.py")),
+                    ],
+                    input=json.dumps(req),
+                    text=True,
+                    capture_output=True,
+                    cwd=root,
+                    env=child_env,
+                    timeout=self.timeout,
+                )
+            except subprocess.TimeoutExpired as exc:
+                if op == "add":
+                    raise WriteUnconfirmed(self.name, req["session"]) from exc
+                raise
         if process.returncode:
+            if op == "add":
+                raise WriteUnconfirmed(self.name, req["session"])
             raise RuntimeError(
                 f"MemCog worker failed during {op}. Check worker dependencies, provider and store."
             )

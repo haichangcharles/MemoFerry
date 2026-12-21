@@ -110,7 +110,7 @@ def local_mem0():
 
 
 def main():
-    from cma import EngineSpec, Memory, mem0_retriever, open_engine
+    from cma import EngineSpec, Memory, MemoryRouter, Route, mem0_retriever, open_engine
     from cma.components import ordered_compiler
 
     s = dict(user_id="alice", thread_id="poster")
@@ -133,6 +133,20 @@ def main():
             view = m.search("poster color", engine="hybrid", **s)
             assert view["context"] == "tool: poster color is black", view
             assert view["results"][0]["id"] == imported["id"]
+            app = MemoryRouter(
+                {
+                    "mem0/native": native,
+                    "mem0/managed": Route(
+                        m, engine="hybrid", provider="mem0", search_only=True
+                    ),
+                }
+            ).bind(**s)
+            assert app.catalog()["engines"]["mem0/managed"]["operations"] == ["search"]
+            assert (
+                app.search("poster color", engine="mem0/managed")["context"]
+                == view["context"]
+            )
+            assert len(app.search("poster color", engine="mem0/native")["results"]) == 2
             assert not m.search(
                 "poster color", engine="hybrid", user_id="bob", thread_id="poster"
             )["context"]
@@ -150,7 +164,10 @@ def main():
             m.apply_plan(p, token=preview["token"], **scope)
             assert not m.search("poster color", engine="hybrid", **s)["context"]
             assert len(native.search("poster color", **s)["results"]) == 2
-            print("Mem0 direct, scoped import, live ranking and deactivation passed")
+            assert not app.search("poster color", engine="mem0/managed")["context"]
+            print(
+                "Mem0 direct, scoped import, live ranking, route switching and deactivation passed"
+            )
 
 
 if __name__ == "__main__":

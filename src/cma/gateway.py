@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from .backends import WriteUnconfirmed
 from .router import BoundRouter, _transient
 
 
@@ -77,6 +78,15 @@ def create_gateway(grants):
     def invoke(method, body):
         try:
             return method(**body.model_dump())
+        except WriteUnconfirmed as exc:
+            return JSONResponse(
+                {
+                    "error": "write_unconfirmed",
+                    "provider": exc.provider,
+                    "session_id": exc.session_id,
+                },
+                status_code=502,
+            )
         except PermissionError:
             raise HTTPException(403, "Route or operation denied") from None
         except ValueError:

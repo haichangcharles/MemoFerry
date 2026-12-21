@@ -223,6 +223,17 @@ class TestRouter(unittest.TestCase):
                 ).status_code,
                 422,
             )
+            from cma import WriteUnconfirmed
+
+            self.native.error = WriteUnconfirmed("memcog", "a" * 32)
+            receipt = c.post(
+                "/v1/memories", json=dict(text="sensitive", engine="third")
+            )
+            self.assertEqual(receipt.status_code, 502)
+            self.assertEqual(
+                receipt.json(),
+                dict(error="write_unconfirmed", provider="memcog", session_id="a" * 32),
+            )
             self.native.error = TimeoutError("do not leak")
             failed = c.post("/v1/search", json={"query": "q", "engine": "third"})
             self.assertEqual(failed.status_code, 503)
@@ -232,4 +243,4 @@ class TestRouter(unittest.TestCase):
                 json={"query": "Atlas", "engine": "third", "fallback": ["local/cma"]},
             )
             self.assertIn("black", result.json()["context"])
-            self.assertEqual(c.get("/v1/usage").json()["third"]["failures"], 2)
+            self.assertEqual(c.get("/v1/usage").json()["third"]["failures"], 3)

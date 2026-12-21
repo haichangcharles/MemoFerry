@@ -35,10 +35,13 @@ class Route:
     engine: str | None = None
     provider: str | None = None
     writable: bool = True
+    search_only: bool = False
 
     def __post_init__(self):
-        if type(self.writable) is not bool:
-            raise ValueError("Use a boolean writable flag")
+        if type(self.writable) is not bool or type(self.search_only) is not bool:
+            raise ValueError("Use boolean permissions")
+        if self.search_only:
+            object.__setattr__(self, "writable", False)
         managed = isinstance(self.client, Memory)
         if managed:
             spec = self.client._get_engine(self.engine)
@@ -60,7 +63,11 @@ class Route:
         )
         if self.engine:
             result["engine"] = self.client.describe_engine(self.engine)
-        if callable(getattr(self.client, "get_all", None)):
+        # get_all enumerates the store and would bypass a custom retriever's
+        # live validation. Expose inventory through a separate authorized route.
+        if callable(getattr(self.client, "get_all", None)) and not (
+            self.engine and self.client._get_engine(self.engine).retriever
+        ):
             result["operations"].append("get_all")
         if callable(getattr(self.client, "answer", None)):
             result["operations"].append("answer")
@@ -69,6 +76,8 @@ class Route:
             result["operations"] = [
                 op for op in result["operations"] if op in supported
             ]
+        if self.search_only:
+            result["operations"] = [op for op in result["operations"] if op == "search"]
         return result
 
 

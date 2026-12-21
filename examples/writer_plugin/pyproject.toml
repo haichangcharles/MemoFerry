@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opencma-example-writer"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["context-map-agent>=0.20.0.dev1,<0.21"]
+
+[project.entry-points."opencma.writers"]
+example = "opencma_writer_example:WRITER"
+
+[tool.setuptools]
+py-modules = ["opencma_writer_example"]

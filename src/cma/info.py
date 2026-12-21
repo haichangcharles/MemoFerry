@@ -11,6 +11,7 @@ from ._store import SCHEMA
 from .client import _BUILTINS, Memory
 from .memory import project_memory
 from .readers import READER_API
+from .writers import WRITER_API
 
 
 def _version(root):
@@ -53,6 +54,7 @@ def runtime_info(memory: Memory | None = None) -> dict:
         "sdk_files_sha256": _fingerprint(root),
         "sqlite_target_schema": SCHEMA,
         "reader_api": READER_API,
+        "writer_api": WRITER_API,
         "builtin_policies": list(_BUILTINS),
         "memory_default": inspect.signature(Memory).parameters["policy"].default,
         "project_memory_default": inspect.signature(project_memory)

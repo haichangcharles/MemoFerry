@@ -3,7 +3,7 @@
 import json
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -13,7 +13,8 @@ from uuid import uuid4
 from ._store import Store, public
 from .memory import project_memory
 from .pipeline import Turn
-from .readers import ReaderSpec, _decisions, _run_spec, _validate_view
+from .readers import ReaderSpec, _decisions, _read_records, _run_spec, _validate_view
+from .writers import WriteRequest, WriterSpec, validate_plan
 
 _BUILTINS = ("r26", "r29", "r30", "r31", "r32", "r33")
 _COLOR = r"(?:红|黑|白|蓝|绿|黄|紫|橙|粉|灰|棕)色"
@@ -133,11 +134,15 @@ class Memory:
         count_tokens=None,
         policies=None,
         readers=(),
+        writers=(),
         auto_update=True,
         embeddings=None,
         semantic_window=64,
         link_replies=True,
     ):
+        self._writers = {}
+        for spec in writers:
+            self.register_writer(spec)
         self._plugins = {}
         for name, fn in (policies or {}).items():
             self.register_policy(name, fn)
@@ -187,6 +192,76 @@ class Memory:
         if name in _BUILTINS or name in self._plugins or not callable(projector):
             raise ValueError("Expected a new policy name and a callable")
         self._plugins[name] = projector
+
+    def register_writer(self, spec):
+        if not isinstance(spec, WriterSpec):
+            raise TypeError("Expected WriterSpec")
+        spec.validate()
+        name = spec.name.casefold()
+        if name in self._writers:
+            raise ValueError("Writer already registered")
+        self._writers[name] = spec
+
+    def write(
+        self, text, *, writer, user_id, thread_id="default", limit=64, dry_run=False
+    ):
+        """Plan outside the transaction. Reject stale reads before committing a whole plan."""
+        self._trace.set(None)
+        scope = _scope(user_id, thread_id)
+        spec = self._writers.get(_valid(writer, "writer").casefold())
+        if (
+            not spec
+            or type(dry_run) is not bool
+            or type(limit) is not int
+            or not 1 <= limit <= 128
+        ):
+            raise ValueError("Invalid writer, limit or dry_run")
+
+        def snapshot(db):
+            rows = self._store.candidates(
+                db, *scope, None, "current", None, None, limit
+            )
+            return _read_records({r["mid"]: public(r) for r in rows})
+
+        with self._store.transaction() as db:
+            records = snapshot(db)
+        plan = deepcopy(spec.propose(WriteRequest(_valid(text, "text"), records)))
+        validate_plan(plan, records)
+        events = []
+        with self._store.transaction(True) as db:
+            if snapshot(db) != records:
+                raise ValueError("Writer snapshot changed, retry from source")
+            for op in plan:
+                attrs = None if op.metadata is None else _attrs(op.metadata)
+                current = db.execute(
+                    "SELECT rev FROM versions WHERE owner=? AND thread=? AND slot=? ORDER BY rev DESC LIMIT 1",
+                    (*scope, op.key),
+                ).fetchone()
+                if (current["rev"] if current else 0) != op.expected_revision:
+                    raise ValueError("Writer revision conflict")
+                if dry_run:
+                    events.append(
+                        dict(
+                            key=op.key,
+                            reason=op.reason,
+                            action=op.action,
+                            expected_revision=op.expected_revision,
+                            memory=op.text,
+                            metadata=op.metadata,
+                        )
+                    )
+                    continue
+                item = ({"role": "user", "content": op.text}, op.key, attrs)
+                row = self._write(
+                    scope, [item], dedup=True, expected=op.expected_revision, _db=db
+                )["results"][0]
+                events.append(dict(row, reason=op.reason))
+        return dict(
+            writer=spec.name,
+            writer_revision=spec.revision,
+            dry_run=dry_run,
+            results=events,
+        )
 
     def register_reader(self, spec):
         """Register a versioned reader on this handle without switching its policy."""
@@ -297,9 +372,11 @@ class Memory:
             scope, rows, dedup=True, reject_change=on_conflict == "error"
         )
 
-    def _write(self, scope, items, *, dedup=False, expected=None, reject_change=False):
+    def _write(
+        self, scope, items, *, dedup=False, expected=None, reject_change=False, _db=None
+    ):
         results = []
-        with self._store.transaction(True) as db:
+        with self._store.transaction(True) if _db is None else nullcontext(_db) as db:
             for message, key, attrs in items:
                 if not isinstance(message, dict) or message.get("role") not in (
                     "user",

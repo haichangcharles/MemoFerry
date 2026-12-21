@@ -13,8 +13,14 @@ from .readers import (
     ReadResult,
     load_reader,
 )
+from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "WRITER_API",
+    "WriteOp",
+    "WriteRequest",
+    "WriterSpec",
+    "load_writer",
     "AsyncMemory",
     "READER_API",
     "ReadRequest",

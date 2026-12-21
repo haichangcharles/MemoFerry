@@ -10,6 +10,7 @@ from .client import Memory
 _CLEAR = frozenset(
     {
         "add",
+        "write",
         "upsert",
         "update",
         "import_mem0",
@@ -83,6 +84,14 @@ class AsyncMemory:
 
     async def close(self):
         await self._call("close")
+
+    @wraps(Memory.register_writer)
+    async def register_writer(self, *args, **kwargs):
+        return await self._call("register_writer", *args, **kwargs)
+
+    @wraps(Memory.write)
+    async def write(self, *args, **kwargs):
+        return await self._call("write", *args, **kwargs)
 
     @wraps(Memory.add)
     async def add(self, *args, **kwargs):

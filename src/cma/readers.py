@@ -105,27 +105,36 @@ def load_reader(
     name: str, *, distribution: str, version: str, revision: str
 ) -> ReaderSpec:
     """Explicitly load a trusted entry point from a pinned installed distribution."""
+    return _load_spec(name, distribution, version, revision, ENTRY_GROUP, ReaderSpec)
+
+
+def _load_spec(name, distribution, version, revision, group, kind):
+    if not all(
+        isinstance(v, str) and v.strip()
+        for v in (name, distribution, version, revision)
+    ):
+        raise ValueError("All plugin pins are required")
     # Restrict discovery to a requested package. Installing a package never
     # auto-enables it. Do not use inputs from conversations or untrusted files.
     matches = list(metadata.distributions(name=distribution))
     if len(matches) != 1 or matches[0].version != version:
-        raise ValueError("Expected one matching reader distribution at pinned version")
+        raise ValueError("Expected one matching plugin distribution at pinned version")
     entries = [
-        e for e in matches[0].entry_points if e.group == ENTRY_GROUP and e.name == name
+        e for e in matches[0].entry_points if e.group == group and e.name == name
     ]
     if len(entries) != 1:
-        raise ValueError("Missing or ambiguous reader entry point")
+        raise ValueError("Missing or ambiguous plugin entry point")
     spec = entries[0].load()
-    if not isinstance(spec, ReaderSpec):
-        raise TypeError("Reader entry point must export a ReaderSpec")
+    if not isinstance(spec, kind):
+        raise TypeError(f"Entry point must export a {kind.__name__}")
     spec.validate()
     if spec.name != name or spec.revision != revision:
-        raise ValueError("Reader identity does not match requested name and revision")
+        raise ValueError("Plugin identity does not match requested name and revision")
     return spec
 
 
-def _run_spec(spec, records, query, mode, as_of, cap, unit, counter):
-    candidates = tuple(
+def _read_records(records):
+    return tuple(
         ReadRecord(
             r["id"],
             r["revision"],
@@ -139,6 +148,10 @@ def _run_spec(spec, records, query, mode, as_of, cap, unit, counter):
         )
         for r in records.values()
     )
+
+
+def _run_spec(spec, records, query, mode, as_of, cap, unit, counter):
+    candidates = _read_records(records)
     request = ReadRequest(query, candidates, mode, as_of, cap, unit, counter)
     output = spec.project(request)
     if not isinstance(output, ReadResult) or not isinstance(output.context, str):

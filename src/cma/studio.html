@@ -39,6 +39,7 @@ aside button.active{background:#d9eee5;color:#005448}aside button.add{color:var(
 #evidence{padding:15px;background:#f4f8f6;margin:14px 0;border-radius:9px}
 summary{cursor:pointer;color:var(--sub);font-size:14px}#save{margin-top:15px}#save textarea{display:block;margin:12px 0;resize:vertical}
 #discover{margin-top:34px;scroll-margin:24px}#filter{max-width:222px;font-size:14px}
+#choice{display:flex;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}#choice select{width:auto;font-size:14px}#choice small{flex:1 1 240px}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px;margin:15px 0}
 article{display:flex;flex-direction:column;padding:18px;gap:13px;overflow-wrap:anywhere}article p{font-size:14px;flex-grow:1}
 article button{padding:7px 12px;font-size:14px}article small{color:var(--green)}article .row{gap:6px}
@@ -77,6 +78,15 @@ dialog::backdrop{background:#112b3170}
 <button>导入当前 CMA 库</button></form></details>
 </section>
 <div id="discover" class="row"><h2>引擎市场</h2><button id="batch">批量接入</button><input type="search" id="filter" placeholder="搜索引擎或插件" aria-label="搜索引擎或插件"></div>
+<div id="choice">
+<select id="goal" aria-label="按接入需求筛选">
+<option value="all">全部引擎</option>
+<option value="local">先在本机试用</option>
+<option value="service">已有记忆服务</option>
+<option value="source">本地源码与桥接</option>
+<option value="connected">已连接</option>
+</select><small id="guide"></small>
+</div>
 <div id="grid"></div>
 <small>连接时会发送一条固定测试查询。切换引擎只改变请求去向，不会搬移历史记忆。</small>
 </div></div></main>
@@ -109,14 +119,25 @@ function lock(){
  $('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('identity').textContent='本地工作台'
  $('submit').disabled=false;$('connect').disabled=false;$('archive').value='';$('modal').close();$('fields').replaceChildren();$('grid').replaceChildren();$('sources').replaceChildren()
  for(const k of ['query','text','credential','filter'])$(k).value=''
- clearOutput();notice('')
+ $('goal').value='all';clearOutput();notice('')
 }
 function showMarket(){
- const q=$('filter').value.trim().toLowerCase()
+ const q=$('filter').value.trim().toLowerCase(),goal=$('goal').value
+ $('guide').textContent=({
+  all:'首次体验可选 Otter。有版本管理需求可选 CMA。切换引擎会保留原库。',
+  local:'这两种本地引擎无需密钥。Otter 可在同一份数据上比较原生和 CMA 混合模式。',
+  service:'优先使用同名连接器。其他 POST 服务可用 JSON API 映射字段。',
+  source:'本地引擎有独立运行条件。使用前请核对系统要求、可用操作和源码版本。',
+  connected:'只向当前选定的引擎写入。切换混合模式不复制记忆。'
+ })[goal]
  $('grid').replaceChildren()
  for(const c of state.cards){
   if(!(c.title+' '+c.name+' '+c.summary).toLowerCase().includes(q))continue
   const on=state.engines[c.name+'/native']||state.engines[c.name+'/local']
+  if(goal==='connected'&&!on)continue
+  if(goal==='local'&&!['cma','otter'].includes(c.name))continue
+  if(goal==='service'&&!['remote','http','everos','hindsight'].includes(c.name))continue
+  if(goal==='source'&&c.name!=='memcog'&&!c.kind.startsWith('离线桥接'))continue
   const a=el('article','');a.dataset.provider=c.name
   const head=el('div','','row');head.append(el('h3',c.title),el('span',c.kind,'pill'))
   const foot=el('div','','row')
@@ -125,8 +146,15 @@ function showMarket(){
   if(c.disabled){
     foot.append(el('small',c.disabled))
     if(c.fetch)foot.append(button('获取官方源码',()=>{
-      if(!confirm('从 GitHub 下载固定版本的 WeAgentAI/MemCog 到本机？启用后将在独立进程运行其代码。'))return
-      run(async()=>{const data=await api('/studio/install',{name:c.name});return ()=>{show(data);form(data.cards.find(i=>i.name===c.name))}})
+      const local=c.name==='agmem'
+      if(!confirm(local?'下载 agmem 473becb，在隔离的临时库中验证后切换到本地新库？原有记忆保留在原引擎。':'从 GitHub 下载固定版本的 WeAgentAI/MemCog 到本机？启用后将在独立进程运行其代码。'))return
+      run(async()=>{
+        const installed=await api('/studio/install',{name:c.name})
+        if(!local)return ()=>{show(installed);form(installed.cards.find(i=>i.name===c.name))}
+        show(installed)
+        const data=await api('/studio/connect',{name:c.name})
+        return ()=>{show(data);notice('已通过隔离测试并启用 agmem，原有数据未迁移。')}
+      })
     },'primary'))
   }
   else if(c.name!=='cma'){
@@ -247,6 +275,7 @@ $('settings').onsubmit=e=>{
 $('cancel').onclick=()=>{if(!pending){$('modal').close();$('fields').replaceChildren()}}
 $('modal').oncancel=e=>{if(pending)e.preventDefault();else $('fields').replaceChildren()}
 $('filter').oninput=showMarket
+$('goal').onchange=showMarket
 $('search').onsubmit=e=>{
  e.preventDefault();if(pending)return;clearOutput()
  run(async()=>{
@@ -290,7 +319,7 @@ $('load').onsubmit=e=>{
 }
 function load(key){
  secret=key
- run(async()=>{const v=await api('/studio');return ()=>{show(v);if(v.reconnect.length)notice('以下引擎需要重连 · '+v.reconnect.join('、'))}})
+ run(async()=>{const v=await api('/studio');return ()=>{show(v);if(v.conflicts?.length)notice('已跳过同名或无效桥接 · '+v.conflicts.join('、'),true);else if(v.reconnect.length)notice('以下引擎需要重连 · '+v.reconnect.join('、'))}})
 }
 $('login').onsubmit=e=>{e.preventDefault();const v=$('credential').value;$('credential').value='';load(v)}
 $('logout').onclick=lock

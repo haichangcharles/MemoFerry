@@ -9,7 +9,7 @@ from threading import RLock
 from types import MappingProxyType
 
 from .backends import namespace
-from .bridge import Bridge
+from .bridge import Bridge, available
 from .catalog import Catalog, field
 from .http_form import JsonSearch, endpoint
 from .native import _scope, open_engine
@@ -20,7 +20,7 @@ from .provider_api import (
     discover_providers,
     provider_name,
 )
-from .provision import install_memcog, memcog_path
+from .provision import AGMEM_PIN, install_agmem, install_memcog, memcog_path
 from .router import BoundRouter, Route
 from .selection import AutoPolicy
 
@@ -175,6 +175,25 @@ class Studio(BoundRouter):
                 self._add_bridge(bridge, pin)
             except (ValueError, OSError):
                 self._conflicts.append(name)
+        if (
+            "agmem" not in self.cards
+            and "agmem" not in self._conflicts
+            and not any(e["name"] == "agmem" for e in installed)
+        ):
+            import shutil
+
+            can_install = available() and bool(shutil.which("git"))
+            self.cards["agmem"] = dict(
+                name="agmem",
+                title="agmem",
+                kind="离线桥接",
+                summary="在独立记忆仓库中提交笔记，用全文索引检索。",
+                disabled="首次使用会下载固定版本并在临时库验证。"
+                if can_install
+                else "需 Linux、用户命名空间、Git、bubblewrap 和系统 Python 3。",
+                fetch=can_install,
+                fields=[],
+            )
         scope = _scope(user_id, thread_id)
         self._file = self.root / (namespace(*scope) + ".json")
         self._stacks = {}
@@ -230,6 +249,11 @@ class Studio(BoundRouter):
             summary="独立进程与存储。支持原生检索及 CMA 混合模式。",
             fields=[],
         )
+
+        if name == "agmem" and pin == AGMEM_PIN:
+            self.cards[name]["summary"] = (
+                "本地提交历史与全文检索。内容相同的笔记在索引中合并。"
+            )
 
     def _pin(self, name):
         if name in self._bridges:
@@ -417,6 +441,14 @@ class Studio(BoundRouter):
         import sys
 
         with self._guard:
+            if (
+                not self._closed
+                and name == "agmem"
+                and self.cards.get(name, {}).get("fetch")
+            ):
+                bridge = install_agmem(self.root)
+                self._add_bridge(bridge, AGMEM_PIN)
+                return self.state()
             if (
                 name != "memcog"
                 or self.memcog

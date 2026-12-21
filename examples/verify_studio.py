@@ -15,12 +15,18 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
-def exercise(page, url, token, services):
+def exercise(page, url, token, services, agmem=False):
     page.set_default_timeout(30000)
     page.goto(url + "/#" + token)
     expect(page.locator("#workspace")).to_be_visible()
     assert "#" not in page.url
     assert page.evaluate("localStorage.length+sessionStorage.length") == 0
+    page.select_option("#goal", "local")
+    expect(page.locator("#grid article")).to_have_count(2)
+    page.select_option("#goal", "service")
+    expect(page.locator("[data-provider=hindsight]")).to_be_visible()
+    expect(page.locator("[data-provider=otter]")).to_have_count(0)
+    page.select_option("#goal", "all")
     page.locator("[data-provider=otter] button.primary").click()
     expect(page.locator("#route")).to_have_text("otter/native")
     page.locator("#save summary").click()
@@ -104,6 +110,27 @@ def exercise(page, url, token, services):
         json.loads(archive.value.path().read_text())["payload"]["format"]
         == "opencma.workspace.v1"
     )
+    if agmem:
+        page.once("dialog", lambda d: d.accept())
+        page.select_option("#goal", "source")
+        card = page.locator("[data-provider=agmem]")
+        card.locator("button.primary").click()
+        expect(page.locator("#route")).to_have_text("agmem/native", timeout=130000)
+        for _ in range(2):
+            page.locator("#save summary").click()
+            page.fill("#text", "Atlas black with agmem")
+            page.locator("#write button").click()
+            expect(page.locator("#notice")).to_contain_text("接受")
+            expect(page.locator("#text")).to_have_value("")
+        page.fill("#query", "Atlas")
+        search("agmem/native")
+        page.click("#hybrid")
+        search("agmem/cma")
+        assert "with agmem" in page.inner_text("#evidence")
+        card.get_by_role("button", name="断开").click()
+        expect(page.locator("#route")).to_have_text("未选择")
+        card.locator("button.primary").click()
+        search("agmem/native")
     width = page.viewport_size["width"]
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.click("#logout")
@@ -116,6 +143,11 @@ def main():
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--browser")
     p.add_argument("--live", action="store_true")
+    p.add_argument(
+        "--agmem",
+        action="store_true",
+        help="Fetch and run pinned agmem in disposable stores",
+    )
     p.add_argument("--root", type=Path)
     p.add_argument("--memcog", type=Path)
     p.add_argument("--hindsight")
@@ -123,6 +155,8 @@ def main():
     p.add_argument("--user", default="iris")
     p.add_argument("--thread", default="launch")
     args = p.parse_args()
+    if args.live and args.agmem:
+        p.error("Use --agmem with disposable roots only")
     if args.live and not all([args.root, args.memcog, args.hindsight, args.everos]):
         p.error("Supply root, memcog, hindsight and everos for seeded checks")
     with sync_playwright() as driver:
@@ -179,7 +213,7 @@ def main():
                     page = browser.new_page(viewport=dict(width=width, height=860))
                     page.on("pageerror", lambda e: print("Page error", e))
                     try:
-                        exercise(page, url, token, services)
+                        exercise(page, url, token, services, args.agmem)
                     except Exception:
                         print(
                             "Status",

@@ -11,6 +11,8 @@ from cma.studio import Studio
 
 def supported():
     if not available():
+        if os.getenv("CMA_REQUIRE_BRIDGE"):
+            raise RuntimeError("Bridge tools missing")
         return False
     with tempfile.TemporaryDirectory() as d:
         try:
@@ -153,6 +155,22 @@ p.write_text(p.read_text()+'\\n# proposed change')
         self.entry.write_text('def handle(r):return [{"id":"x","user_id":"forged"}]')
         with self.assertRaises(ValueError):
             self.b.verify()
+
+    def test_preset_does_not_activate_existing_user_draft(self):
+        other = Bridge(self.root, "agmem")
+        other.init()
+        with Studio(self.root) as s, patch("cma.provision._checkout") as fetch:
+            with self.assertRaises(ValueError):
+                s.fetch_official("agmem")
+            self.assertEqual(s.catalog()["default"], "cma/local")
+            self.assertIsNone(other.active())
+            fetch.assert_not_called()
+
+    def test_reject_unreviewed_install(self):
+        with Studio(self.root) as s, patch("cma.provision._checkout") as fetch:
+            with self.assertRaises(ValueError):
+                s.fetch_official("acorn")
+            fetch.assert_not_called()
 
     def test_tamper_detected(self):
         pin = self.b.verify()["sha256"]

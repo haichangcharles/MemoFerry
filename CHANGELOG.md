@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+- Add reviewed single-bank PMM v1 file interchange for local CMA, with import preview, explicit scope acceptance, source tracking, conflict refusal and transaction rollback.
+- Verify upstream OpenMem tool functions with a local Mem0 SDK, disposable SQLite and PostgreSQL storage checks and desktop and narrow browser runs. See the [compatibility limits](docs/verification-0.26.md).
+- Preserve existing schemas, dependencies, archive and routing defaults. A PMM file may omit the original thread identity.
+
 ## 0.25.0
 
 - Add offline bridge v1 with disposable verification, digest approval, per-scope workers, rollback, revocation and optional snapshot removal. This mode requires Linux with bubblewrap and working namespaces. Existing Python plugins remain trusted.

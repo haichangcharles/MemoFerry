@@ -2,6 +2,12 @@
 
 OpenCMAmemory gives applications one interface for several independent memory providers. The host chooses which providers may receive each user's data. Applications choose a route per request and can inspect the outcome. CMA is the bundled engine. Native routes work without a CMA database.
 
+## Engine names and hosted providers in 0.23
+
+[Configuration, development and distribution](provider-guide.md) · [Working JSON](../examples/engine_config.json). Use RouterClient(url, token=token, engine="otter/native") for a default. Changing engine in search selects a preauthorized route. Installed provider discovery only happens on the host. The new root page serves a read-only console. Supplying a Marketplace to create_gateway enables authenticated GET /v1/marketplace and GET /v1/marketplace/{digest}. Only an administrator with filesystem access can publish. The remote provider adapter verifies a scoped binding and expected response identity. An older gateway without binding can still be called directly with RouterClient.
+
+AutoPolicy is opt-in for search only. Each explicitly granted offer has a normalized quality prior, optional estimated USD per call and initial latency in milliseconds. Auto selection excludes unsupported filters, missing required prices and over-budget estimates. It subtracts weighted cost, latency in seconds and recent failure rate from quality. It issues one search. No implicit failover, model-trained selection or billing is involved. Catalog offers are visible to authorized clients. Do not include secrets in public metadata. A leaderboard run explicitly queries every named route.
+
 ## Run a local gateway
 
 Use Python 3.10+ and a checkout of this repository.

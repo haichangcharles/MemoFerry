@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+- Add Provider API 1 with independently distributed entry points, application-local registration, optional package pins, a project generator and compatibility checks. Installed packages load only on explicit selection.
+- OpenCMAMemory selects a native engine or a one-page CMA view by name. Provider-declared supersession and inactivity are honored by managed reads. Native views preserve provider behavior. Existing clients and database formats remain supported.
+- Add scoped remote provider binding, a Node reference implementation, configuration-driven gateway, browser console, local registry and read-only HTTP marketplace. Installation is a separate administrative action with an exact version and digest.
+- Add a limited portable fact format, search-only auto selection and a labeled retrieval leaderboard with per-case diagnostics. [Verification and limitations](docs/verification-0.23.md).
+
 ## 0.22.0
 
 - Router API 1 adds scoped MemoryRouter grants, RouterClient and an optional HTTP gateway. Clients can inspect capabilities, select native or managed engines and see routing attempts and usage. Explicit search fallback handles selected transport failures. The router never retries a write.

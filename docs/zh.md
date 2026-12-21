@@ -2,6 +2,26 @@
 
 OpenCMAmemory 是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
 
+## 0.23.0 按名称接入
+
+先阅读[使用和发布第三方引擎](provider-guide.md)与[独立实测](verification-0.23.md)。在仓库中执行以下命令即可体验独立引擎、CMA 组合与自动选路。
+
+```bash
+python -m pip install '.[server,router]'
+python -m pip install ./examples/otter
+python examples/verify_switch.py
+```
+
+```python
+from cma import OpenCMAMemory
+
+with OpenCMAMemory(engine="otter", user_id="alice") as m:
+    m.add("海报使用黑色")
+    print(m.search("海报", engine="otter/cma")["context"])
+```
+
+自定义提供方在框架外单独发布。应用可按名称加载已安装插件，或通过指定地址和令牌连接兼容的远程服务。切换不自动搬迁数据。
+
 ## 0.22.0 路由与混用
 
 - 在仓库中运行 `python examples/router.py` 验证进程内调用。运行 `python -m pip install '.[server,router]'` 和 `python examples/gateway_demo.py` 即可在本地启动临时 HTTP 网关并完成写入、检索和授权验证。

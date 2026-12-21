@@ -2,9 +2,9 @@
 
 **One API for memory and context engines.** Route each request to a native provider or combine its retrieval with CMA's version tracking, lifecycle rules and context compiler. Run the router inside an application or behind your own HTTP gateway. The default local engine runs offline.
 
-[Router API](docs/router.md) · [Native providers](docs/providers-native.md) · [Integration results](docs/verification-0.22.md) · [中文说明](docs/zh.md)
+[Install a provider](docs/provider-guide.md) · [Router API](docs/router.md) · [Provider tests](docs/verification-0.23.md) · [中文说明](docs/zh.md)
 
-## Install 0.22.0
+## Install 0.23.0
 
 Requires Python 3.10+ and SQLite. The default path needs no API key, model download or database service. The only required Python dependency is PyStemmer.
 
@@ -19,11 +19,55 @@ python examples/router.py
 python -m unittest discover -s tests
 ```
 
-[Wheel](packages/0.22.0/context_map_agent-0.22.0-py3-none-any.whl) · [Source distribution](packages/0.22.0/context_map_agent-0.22.0.tar.gz) · [Hashes](packages/0.22.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
+[Wheel](packages/0.23.0/context_map_agent-0.23.0-py3-none-any.whl) · [Source distribution](packages/0.23.0/context_map_agent-0.23.0.tar.gz) · [Hashes](packages/0.23.0/SHA256SUMS) · [中文说明](docs/zh.md) · [Migration and extensions](docs/upgrade.md)
 
 [Reader plugins and rollback](docs/reader-api.md) · [Framework comparison and Mem0 import](docs/framework-parity.md) · [Runtime diagnostics](docs/runtime-info.md)
 
-## Choose a route
+## Choose an engine by name
+
+Install a standalone provider. The sample is a separate Python distribution with a SQLite store and a Unicode text ranker. It runs offline. The framework discovers it through the standard opencma.providers entry point. A new provider requires no SDK source changes.
+
+```bash
+python -m pip install ./examples/otter
+cma-provider list
+cma-provider check otter --disposable
+```
+
+```python
+from cma import OpenCMAMemory
+
+with OpenCMAMemory(engine="otter", user_id="alice") as m:
+    m.add("The Atlas poster is black.")
+    print(m.search("Atlas")["results"])
+    print(m.search("Atlas", engine="otter/cma")["context"])
+```
+
+The /cma route compiles one live page with R33, respecting explicit inactive and supersedes fields. It leaves the native store intact. Use a [persistent import](docs/providers-native.md) when managing a local copy. Only activate trusted packages. Use distribution and version pins in [application configuration](examples/engine_config.json).
+
+## Use a single endpoint
+
+Install `.[server,router]`, set OPENCMA_TOKEN to a private random credential of at least 24 ASCII characters, and start the demo with Otter installed. Keep the gateway on loopback and protect your files.
+
+```bash
+cma-provider serve examples/engine_config.json --user alice --registry examples/marketplace --write
+```
+
+Open http://127.0.0.1:8766/ for the engine selector, retrieval inspector, usage and package catalog. Another process can use the same token and change the engine per request.
+
+```python
+import os
+from cma import RouterClient
+
+with RouterClient("http://127.0.0.1:8766", token=os.environ["OPENCMA_TOKEN"],
+                  engine="otter/native") as client:
+    client.add("The Atlas poster is black.")
+    print(client.search("Atlas", engine="otter/cma")["context"])
+    print(client.search("Atlas", engine="auto")["routing"])
+```
+
+Use auto only with a trusted policy and comparable stores. [Build your own provider](docs/provider-guide.md) · [Cross-language HTTP server](examples/http_provider.mjs) · [Side-by-side retrieval test](examples/verify_switch.py).
+
+## Register routes in code
 
 ```python
 from cma import Memory, MemoryRouter, Route
@@ -41,7 +85,7 @@ with Memory(":memory:") as local:
 
 These two routes share a local history. To use other providers, register their clients with `open_engine`. [Multi-provider gateway example](examples/verify_router.py) · [Ten-route concurrency check](docs/verification-0.22.md#ten-routes-in-one-process) · [Run an HTTP client and server](examples/gateway_demo.py). Install `.[server,router]` for the gateway demo. The registry and the gateway are self-hosted. Switching providers leaves their data in place. A managed route needs an explicit import or an agreed data source.
 
-## Framework 0.22
+## Framework 0.23
 
 Use the same trusted CMA implementation with the SDK, service or agent host. The SDK executes proposals and checks revisions. Thread inference, semantic conflict decisions and learning belong to the supplied algorithm. The stable default remains R33. No model or hosted service is enabled by default.
 

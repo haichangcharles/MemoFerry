@@ -86,6 +86,20 @@ class Providers(unittest.TestCase):
                 ):
                     self.assertRaises(exc, h.search, "q", **S)
 
+    def test_local_and_provider_profile(self):
+        with open_engine("cma/local", storage=":memory:") as local:
+            self.assertEqual(local.policy, "r33")
+        with OpenCMAMemory(
+            engine="demo",
+            registry=self.registry,
+            **S,
+            auto={"offers": {"demo/native": {"quality": 0.5}}},
+        ) as hub:
+            routes = hub.catalog()["engines"]
+            self.assertEqual(routes["demo/native"]["offer"]["quality"], 0.5)
+            self.assertEqual(routes["demo/cma"]["revision"], "1")
+            self.assertEqual(routes["demo/native"]["provider_api"], 1)
+
     def test_duplicate_and_unknown(self):
         self.assertRaises(ValueError, self.registry.register, self.spec)
         self.assertRaises(ValueError, self.registry.open, "unknown")

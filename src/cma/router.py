@@ -63,6 +63,14 @@ class Route:
             metadata_filters=bool(self.engine),
             operations=["search"] + (["add"] if self.writable else []),
         )
+        from .provider_api import PROVIDER_API, HybridEngine, NativeProvider
+
+        origin = (
+            self.client.native if isinstance(self.client, HybridEngine) else self.client
+        )
+        if isinstance(origin, NativeProvider):
+            result["provider_api"] = PROVIDER_API
+            result["revision"] = origin.revision
         if getattr(self.client, "hybrid", False):
             result["mode"] = "hybrid"
         if self.engine:
@@ -191,6 +199,9 @@ class BoundRouter:
             data = route.describe()
             if not self._write:
                 data["operations"] = [op for op in data["operations"] if op != "add"]
+            if self._auto and k in self._auto.offers:
+                quality, cost, ms = self._auto.offers[k]
+                data["offer"] = dict(quality=quality, cost_usd=cost, latency_ms=ms)
             engines[k] = data
         return dict(
             api_version=ROUTER_API,

@@ -163,6 +163,10 @@ def open_engine(
         raise ValueError("Expected engine name")
     base, sep, mode = name.partition("/")
     provider_name(base)
+    if name == "cma/local":
+        return open_engine(
+            "cma", client=client, registry=registry, pin=pin, hybrid=hybrid, **options
+        )
     if sep and mode not in ("native", "cma"):
         raise ValueError("Expected provider/native or provider/cma")
     if mode == "cma":

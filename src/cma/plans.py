@@ -164,7 +164,9 @@ class PlanRuntime:
         if action in ("PUT", "SUPERSEDE"):
             key = ident(op.get("key"))
             value = op.get("value")
-            if key.startswith(("auto.", "mem0:")) or not isinstance(value, str):
+            if key.startswith(("auto.", "mem0:", "external.v1:")) or not isinstance(
+                value, str
+            ):
                 raise ValueError("Expected an explicit user key and text")
             row = db.execute(
                 "SELECT mid,rev FROM versions WHERE owner=? AND thread=? AND slot=? ORDER BY rev DESC LIMIT 1",

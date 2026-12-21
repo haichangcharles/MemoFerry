@@ -1,6 +1,7 @@
 """Context Map Agent. The legacy R10 API remains available."""
 
 from .async_client import AsyncMemory
+from .backends import MemCogClient
 from .client import Memory
 from .engines import (
     ENGINE_API,
@@ -10,6 +11,7 @@ from .engines import (
     load_component,
     load_engine,
 )
+from .federation import external_retriever
 from .memory import MemoryView, project_memory
 from .native import mem0_retriever, open_engine
 from .pipeline import Projection, Turn, project
@@ -24,10 +26,17 @@ from .readers import (
     ReadResult,
     load_reader,
 )
+from .router import ROUTER_API, MemoryRouter, ProviderUnavailable, Route
 from .turns import ThreadRoute, ThreadView, TurnRequest
 from .writers import WRITER_API, WriteOp, WriteRequest, WriterSpec, load_writer
 
 __all__ = [
+    "ROUTER_API",
+    "MemoryRouter",
+    "Route",
+    "ProviderUnavailable",
+    "external_retriever",
+    "MemCogClient",
     "open_engine",
     "mem0_retriever",
     "ThreadRoute",

@@ -11,6 +11,7 @@ _CLEAR = frozenset(
     {
         "add",
         "write",
+        "import_external",
         "reflect",
         "plan_turn",
         "compare_engines",
@@ -233,3 +234,7 @@ class AsyncMemory:
     @wraps(Memory.reflect)
     async def reflect(self, *args, **kwargs):
         return await self._call("reflect", *args, **kwargs)
+
+    @wraps(Memory.import_external)
+    async def import_external(self, *args, **kwargs):
+        return await self._call("import_external", *args, **kwargs)

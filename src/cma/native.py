@@ -155,6 +155,16 @@ def open_engine(name="cma", *, client=None, **options):
         return Memory(**options)
     if options:
         raise TypeError("Configure native clients explicitly")
+    if name in ("hindsight", "everos", "memcog"):
+        from .backends import EverOSEngine, HindsightEngine, MemCogClient
+
+        if name == "hindsight":
+            return HindsightEngine(client)
+        if name == "everos":
+            return EverOSEngine(client)
+        if not isinstance(client, MemCogClient):
+            raise TypeError("Use a pinned MemCogClient")
+        return client
     if name == "mem0":
         return Mem0Engine(client)
     if name == "langgraph":

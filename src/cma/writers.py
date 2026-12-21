@@ -78,7 +78,7 @@ def validate_plan(plan, records):
             or not op.key.strip()
             or "\x00" in op.key
             or op.key in seen
-            or op.key.startswith(("auto.", "mem0:"))
+            or op.key.startswith(("auto.", "mem0:", "external.v1:"))
             or type(op.expected_revision) is not int
             or op.expected_revision < 0
             or not isinstance(op.reason, str)

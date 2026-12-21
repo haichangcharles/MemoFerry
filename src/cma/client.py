@@ -412,9 +412,9 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
             raise ValueError("Pass text, a message or a nonempty message list")
         if key is not None:
             _valid(key, "key")
-            if len(messages) != 1 or key.startswith("auto."):
+            if len(messages) != 1 or key.startswith(("auto.", "external.v1:")):
                 raise ValueError(
-                    "Explicit keys apply to a single message and may not start with auto."
+                    "Explicit keys apply to a single message and may not start with auto. or external.v1:"
                 )
         attrs = None if metadata is None else _attrs(metadata)
         return self._write(
@@ -434,8 +434,8 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
     ):
         """Keyed write. Identical state returns UNCHANGED within one write transaction."""
         scope = _scope(user_id, thread_id)
-        if _valid(key, "key").startswith("auto."):
-            raise ValueError("An explicit key may not start with auto.")
+        if _valid(key, "key").startswith(("auto.", "external.v1:")):
+            raise ValueError("An explicit key may not start with auto. or external.v1:")
         if expected_revision is not None and (
             type(expected_revision) is not int or expected_revision < 0
         ):
@@ -448,6 +448,34 @@ class Memory(EngineRuntime, PlanRuntime, TurnRuntime):
             [(message, key, attrs)],
             dedup=True,
             expected=expected_revision,
+            ttl=ttl,
+        )
+
+    def import_external(
+        self,
+        backend,
+        query,
+        *,
+        user_id,
+        thread_id="default",
+        instance="default",
+        limit=5,
+        on_conflict="error",
+        ttl=None,
+    ):
+        """Explicitly copy one scoped page as tool evidence. Never overwrite silently."""
+        from .federation import ingest
+
+        self._trace.set(None)
+        return ingest(
+            self,
+            backend,
+            query,
+            user_id=user_id,
+            thread_id=thread_id,
+            instance=instance,
+            limit=limit,
+            on_conflict=on_conflict,
             ttl=ttl,
         )
 

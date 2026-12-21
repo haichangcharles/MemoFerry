@@ -1,4 +1,4 @@
-"""Read-only declarative mapping for JSON search services. No expression language."""
+"""Declarative mapping for JSON search services. No expression language."""
 
 import re
 from urllib.parse import urlsplit
@@ -45,7 +45,7 @@ def _read(data, path):
 
 
 class JsonSearch:
-    """Map a single POST endpoint. The source must return verifiable scope fields."""
+    """Map search and optional same-origin POST writes. The source must return verifiable scope fields."""
 
     name = "http"
     supported_operations = ("search",)
@@ -64,6 +64,9 @@ class JsonSearch:
         key="id",
         result_user="user_id",
         result_thread="thread_id",
+        write_path="",
+        content="text",
+        receipt="id",
         allowed_hosts=(),
     ):
         import httpx
@@ -81,6 +84,22 @@ class JsonSearch:
             raise ValueError("Four distinct JSON request keys required")
         for path in [results, *self.columns.values()]:
             _path(path)
+        self.write_url = None
+        if write_path:
+            if not re.fullmatch(r"/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*", write_path):
+                raise ValueError("Use an absolute path on the search service")
+            base = urlsplit(self.url)
+            self.write_url = base._replace(path=write_path).geturl()
+            if (
+                self.write_url == self.url
+                or len(_path(content)) != 1
+                or content in (user, thread)
+            ):
+                raise ValueError("Use distinct search, write and identity fields")
+            _path(receipt)
+            self.content = content
+            self.receipt = receipt
+            self.supported_operations = ("search", "add")
         self.client = httpx.Client(
             headers={"Authorization": "Bearer " + token} if token else {},
             trust_env=False,
@@ -88,20 +107,50 @@ class JsonSearch:
             timeout=15,
         )
 
-    def search(self, query, *, user_id, thread_id="default", limit=5):
+    def _post(self, url, body):
         import json
 
-        _check_limit(limit)
-        scope = _scope(user_id, thread_id)
-        body = dict(zip(self.keys, [query, user_id, thread_id, limit]))
-        with self.client.stream("POST", self.url, json=body) as response:
+        with self.client.stream("POST", url, json=body) as response:
             response.raise_for_status()
             raw = bytearray()
             for part in response.iter_bytes(65536):
                 raw.extend(part)
                 if len(raw) > 4 * 1024 * 1024:
-                    raise ValueError("Search response too large")
-        hits = _read(json.loads(raw), self.results)
+                    raise ValueError("Service response too large")
+        return json.loads(raw)
+
+    def add(self, text, *, user_id, thread_id="default"):
+        from uuid import uuid4
+
+        from .backends import WriteUnconfirmed
+        from .client import _valid
+
+        if not self.write_url:
+            raise PermissionError("No write path configured")
+        scope = _scope(user_id, thread_id)
+        body = {
+            self.content: _valid(text, "text"),
+            self.keys[1]: user_id,
+            self.keys[2]: thread_id,
+        }
+        request = uuid4().hex
+        try:
+            data = self._post(self.write_url, body)
+            if (
+                _read(data, self.columns["user_id"]),
+                _read(data, self.columns["thread_id"]),
+            ) != scope:
+                raise PermissionError("Unexpected acknowledgement scope")
+            mid = _valid(_read(data, self.receipt), "receipt")
+        except Exception as exc:
+            raise WriteUnconfirmed(self.name, request) from exc
+        return {"results": [{"id": mid, "event": "ADD"}]}
+
+    def search(self, query, *, user_id, thread_id="default", limit=5):
+        _check_limit(limit)
+        scope = _scope(user_id, thread_id)
+        body = dict(zip(self.keys, [query, user_id, thread_id, limit]))
+        hits = _read(self._post(self.url, body), self.results)
         if not isinstance(hits, list) or len(hits) > limit:
             raise ValueError("Unexpected results")
         rows = [{k: _read(hit, v) for k, v in self.columns.items()} for hit in hits]

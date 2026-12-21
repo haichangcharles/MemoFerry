@@ -57,6 +57,7 @@ jobs:
           python examples/verify_ui.py
           python examples/verify_router_ui.py
           python examples/verify_studio.py
+          python examples/verify_json_form.py
   native:
     runs-on: ubuntu-latest
     timeout-minutes: 15

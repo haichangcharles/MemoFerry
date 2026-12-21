@@ -104,3 +104,44 @@ class CatalogTest(unittest.TestCase):
         )
         with self.assertRaises(PermissionError):
             api.search("leak", user_id="me")
+
+    @unittest.skipUnless(find_spec("httpx"), "router extra")
+    def test_writes_require_path_and_scope(self):
+        from unittest.mock import patch
+
+        from cma import WriteUnconfirmed
+
+        url = "http://127.0.0.1:8760/find"
+        for path in ("//other/add", "/../write", "/find", "https://example.com/add"):
+            self.assertRaises(ValueError, JsonSearch, url=url, write_path=path)
+        reader = JsonSearch(url=url)
+        self.addCleanup(reader.close)
+        self.assertRaises(PermissionError, reader.add, "note", user_id="u")
+        writer = JsonSearch(
+            url=url, write_path="/notes", content="line", receipt="stored.id"
+        )
+        self.addCleanup(writer.close)
+        with patch.object(
+            writer,
+            "_post",
+            return_value={
+                "stored": {"id": "x"},
+                "user_id": "outside",
+                "thread_id": "default",
+            },
+        ) as call:
+            self.assertRaises(WriteUnconfirmed, writer.add, "note", user_id="u")
+            call.assert_called_once_with(
+                "http://127.0.0.1:8760/notes",
+                {"line": "note", "user_id": "u", "thread_id": "default"},
+            )
+        with patch.object(
+            writer,
+            "_post",
+            return_value={
+                "stored": {"id": "x"},
+                "user_id": "u",
+                "thread_id": "default",
+            },
+        ):
+            self.assertEqual(writer.add("note", user_id="u")["results"][0]["id"], "x")

@@ -72,10 +72,11 @@ def _cards(packages, memcog):
         card(
             "http",
             "JSON API",
-            "将现有 POST 搜索接口映射到统一协议，仅读取。",
+            "映射 POST 搜索接口。默认只读，填写同源写入路径可开启写入。",
             [
                 field("url", "完整搜索地址", required=True),
                 token,
+                field("write_path", "写入路径（选填，例如 /api/add）"),
                 *[
                     field(key, label, default, required=True)
                     for key, label, default in [
@@ -88,6 +89,8 @@ def _cards(packages, memcog):
                         ("text", "记录 · 内容", "memory"),
                         ("result_user", "记录 · 用户", "user_id"),
                         ("result_thread", "记录 · 线程", "thread_id"),
+                        ("content", "写入 · 内容字段", "text"),
+                        ("receipt", "写入 · 回执 ID", "id"),
                     ]
                 ],
             ],

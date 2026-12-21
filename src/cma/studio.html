@@ -97,7 +97,7 @@ function notice(t,bad=false){$('notice').textContent=t;$('notice').className=bad
 async function api(url,data){
  const r=await fetch(url,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:data?JSON.stringify(data):undefined,cache:'no-store',redirect:'error',credentials:'omit'})
  const v=await r.json()
- if(!r.ok)throw Error(v.error==='write_unconfirmed'?'写入状态待核实，请勿重复提交。记录编号 '+v.session_id:(typeof v.detail==='string'?v.detail:'请求未完成，请检查配置和权限。'))
+ if(!r.ok)throw Error(v.error==='write_unconfirmed'?'写入状态待核实，请勿重复提交。参考编号 '+v.session_id:(typeof v.detail==='string'?v.detail:'请求未完成，请检查配置和权限。'))
  return v
 }
 function clearOutput(){
@@ -208,10 +208,15 @@ function form(c){
  $('mix').checked=state.default===editing+'/cma';$('modal').showModal()
 }
 function addFields(c,box){
+ let dest=box
  for(const f of c.fields){
+  if(c.name==='http'&&f.name==='query'){
+   const details=el('details','');details.append(el('summary','调整字段映射（可选）'))
+   dest=el('div','','group');details.append(dest);box.append(details)
+  }
   const label=el('label',f.label),input=el('input','')
   input.type=f.secret?'password':'text';input.name=f.name;input.required=f.required;input.maxLength=4096
-  input.autocomplete='off';input.value=f.secret?'':state.profiles[c.name]?.[f.name]??f.default;label.append(input);box.append(label)
+  input.autocomplete='off';input.value=f.secret?'':state.profiles[c.name]?.[f.name]??f.default;label.append(input);dest.append(label)
  }
 }
 $('batch').onclick=()=>{

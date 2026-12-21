@@ -57,7 +57,7 @@ class WriteUnconfirmed(RuntimeError):
 
     def __init__(self, provider, session_id):
         if (
-            provider not in ("everos", "memcog")
+            provider not in ("everos", "memcog", "http")
             or len(session_id) != 32
             or any(c not in "0123456789abcdef" for c in session_id)
         ):

@@ -14,12 +14,12 @@
 
 在 macOS 或 Linux 上准备带 SQLite 的 Python 3.10+。本地示例无需模型、API 密钥或数据库服务。
 
-在新的虚拟环境中安装 GitHub 上的 wheel。首次发布到 PyPI 后即可使用 `pip install memoferry`。
+在新的虚拟环境中从 [PyPI](https://pypi.org/project/memoferry/) 安装 MemoFerry。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.32.0/memoferry-0.32.0-py3-none-any.whl
+pip install memoferry
 memoferry --version
 ```
 
@@ -99,6 +99,6 @@ memoferry benchmark -i conversations.json -d runs/personal --budget 1024
 
 安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/MemoFerry/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
 
-**0.32.0** · [安装包与校验值](packages/0.32.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+**0.32.0** · [PyPI 安装包与校验值](https://pypi.org/project/memoferry/0.32.0/#files) · [GitHub 构建](packages/0.32.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
 
 本项目采用 [Apache License 2.0](LICENSE)，© 2026 Haichang Li。官网字体保留各自的 [SIL Open Font License](website/fonts/)。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

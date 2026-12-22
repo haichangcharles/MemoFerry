@@ -4,8 +4,8 @@ const repo = 'https://github.com/haichangcharles/MemoFerry'
 const clone = 'git clone '+repo+'.git MemoFerry\ncd MemoFerry\n'
 const modes = {
   sdk: {
-    commands: 'python3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install git+'+repo+'.git\nmemoferry --version',
-    help: ['The local SDK needs Python 3.10+ and SQLite. Install from GitHub with Git on macOS or Linux. No model or API key required.', '本地 SDK 需要 Python 3.10+ 和 SQLite。在 macOS 或 Linux 上用 Git 从 GitHub 安装，无需模型或 API 密钥。'],
+    commands: 'python3 -m venv .venv\nsource .venv/bin/activate\npip install memoferry\nmemoferry --version',
+    help: ['The local SDK needs Python 3.10+ and SQLite. Install from PyPI without a model or API key.', '本地 SDK 需要 Python 3.10+ 和 SQLite。通过 PyPI 安装，无需模型或 API 密钥。'],
     label: ['Python reference', 'Python 接口文档'], path:'docs/sdk.md'
   },
   studio: {

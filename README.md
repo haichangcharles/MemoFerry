@@ -14,12 +14,12 @@
 
 Use Python 3.10+ with SQLite. The local example runs without a model, API key or database server. The shell examples use macOS or Linux.
 
-Install the GitHub wheel in a fresh virtual environment. The short command `pip install memoferry` will be available after the first PyPI upload.
+Install [MemoFerry from PyPI](https://pypi.org/project/memoferry/) in a fresh virtual environment.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.32.0/memoferry-0.32.0-py3-none-any.whl
+pip install memoferry
 memoferry --version
 ```
 
@@ -99,6 +99,6 @@ Use Python 3.12, Git and a running local model for managed Hindsight or EverMemO
 
 Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/MemoFerry/issues), include the Python version, provider version and a minimal example with private content removed.
 
-**0.32.0** · [Wheel](packages/0.32.0/memoferry-0.32.0-py3-none-any.whl) · [Source archive](packages/0.32.0/memoferry-0.32.0.tar.gz) · [Checksums](packages/0.32.0/SHA256SUMS) · [Website source](website/)
+**0.32.0** · [PyPI files and hashes](https://pypi.org/project/memoferry/0.32.0/#files) · [GitHub builds](packages/0.32.0/) · [Website source](website/)
 
 [Apache License 2.0](LICENSE) · © 2026 Haichang Li. Website fonts retain their [SIL Open Font Licenses](website/fonts/). See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).

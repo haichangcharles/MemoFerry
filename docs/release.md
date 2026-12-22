@@ -1,6 +1,6 @@
 # Releasing MemoFerry
 
-The GitHub builds are available from [packages](../packages/). The PyPI workflow uses GitHub OIDC and the `pypi` environment. A dry run never uploads packages.
+[PyPI](https://pypi.org/project/memoferry/) hosts official releases and file hashes. The [GitHub builds](../packages/) are built separately and have their own checksums. The PyPI workflow uses GitHub OIDC and the `pypi` environment. A dry run never uploads packages.
 
 ## One-time setup
 

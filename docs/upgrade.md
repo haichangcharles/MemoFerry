@@ -2,6 +2,14 @@
 
 A package release, SQLite schema and reader policy have separate versions. Installing a new package does not select a future experiment. Pin the package and the desired policy in your application.
 
+## MemoFerry 0.30
+
+Install `memoferry` in a new virtual environment. Do not install alongside `context-map-agent` or the unrelated `cma` package. They share import paths, so uninstalling one can damage the others. If already mixed, recreate the environment. Back up the database, install compatible providers and verify a copy before switching. Keep the previous environment for rollback.
+
+The `cma` API, plugin entry points, `OPENCMA_*` variables, reader policy and database schema are unchanged from 0.29.2. Update provider dependencies to `memoferry>=0.30,<1` and rebuild independent plugin wheels. Use Otter 0.2.1 with this release.
+
+## Earlier versions
+
 SDK 0.24 adds [Studio and workspace transfer](studio.md). Local reader defaults, SQLite and PostgreSQL versions are unchanged. The operator interface has its own scoped credentials. Keep the prior gateway for fixed multi-tenant grants. A pre-upgrade backup is still needed when reverting managed data to an older storage schema. Studio archives contain historical plaintext. Store them privately.
 
 SDK 0.23 adds the [provider protocol](provider-guide.md), plugin marketplace and optional HTTP console. Existing SQLite schemas and default readers are unchanged. Package upgrades do not migrate third-party stores. Upgrade the gateway before mounting it as a named remote provider.

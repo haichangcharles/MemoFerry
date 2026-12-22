@@ -1,6 +1,6 @@
 # 从一次换引擎的实际风险判断八个项目的参考价值
 
-审阅日期 2026-12-21。框架基线为 [0.25.0](https://github.com/haichangcharles/OpenCMAmemory/commit/c9d2bb11b4a961b136d66ac72bcae78f4194b79b)。本页补充 [D1–D7 验收](delivery-2026-12-21.md)，保留原有的 0.24 产品判断作为历史记录。本轮实现集中在 D4。各链接固定到审阅提交，项目后续行为可能变化。
+审阅日期 2026-12-21。框架基线为 [0.25.0](https://github.com/haichangcharles/MemoFerry/commit/c9d2bb11b4a961b136d66ac72bcae78f4194b79b)。本页补充 [D1–D7 验收](delivery-2026-12-21.md)，保留原有的 0.24 产品判断作为历史记录。本轮实现集中在 D4。各链接固定到审阅提交，项目后续行为可能变化。
 
 ## 结论与可替代性
 

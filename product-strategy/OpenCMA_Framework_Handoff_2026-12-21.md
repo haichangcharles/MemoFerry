@@ -1,6 +1,6 @@
 # OpenCMA 框架｜开源竞品、产品决策与开发交接
 
-2026-12-21 · 框架基线 v0.23.0 · [仓库快照](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/README.md) · 仅讨论框架。CMA 是可选引擎，算法研发与论文跑分由其他会话负责。
+2026-12-21 · 框架基线 v0.23.0 · [仓库快照](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/README.md) · 仅讨论框架。CMA 是可选引擎，算法研发与论文跑分由其他会话负责。
 
 ## 复制给开发 Session
 
@@ -27,7 +27,7 @@
 | [Memoria](https://github.com/matrixorigin/memoria/tree/4dd41c8a77d18c0a6457b1c91be9d3d80094bb63) · `4dd41c8` | 版本存储 | 数据库快照、写时复制分支、时间点恢复 | 验证恢复后能否继续写。记录哪些操作依赖原生数据库，不能直接承诺给所有引擎。 |
 | [agmem](https://github.com/vivek-tiwari-vt/agmem/tree/473becb938a9f800ea632aa3ee8584876fd5e471) · `473becb` | 直接竞品 | 按记忆类型合并，Web 历史、Diff 和图谱 | 对比事件追加与事实冲突，区分只读查看和可执行的合并预览。 |
 | [ContextGraph](https://github.com/AllenMaxi/ContextGraph/tree/b955088d7d5f2433db8106098abbd05d143f2d1e) · `b955088` | 共享运行时 | 权限、订阅、共享范围、Dashboard | 用两个身份检查撤权后查询、事件订阅和缓存是否仍泄露内容。 |
-| [OpenCMAmemory](https://github.com/haichangcharles/OpenCMAmemory/tree/464e737361c04f017312e73ffe5f27ac659a5854) · `464e737` | 自身基线 | 0.23.0 插件、网关、路由、管理界面 | 先比对开发分支与本快照的差异，已通过的功能补回归用例即可。 |
+| [OpenCMAmemory](https://github.com/haichangcharles/MemoFerry/tree/464e737361c04f017312e73ffe5f27ac659a5854) · `464e737` | 自身基线 | 0.23.0 插件、网关、路由、管理界面 | 先比对开发分支与本快照的差异，已通过的功能补回归用例即可。 |
 | [CC Switch](https://github.com/farion1231/cc-switch/tree/411687cdb2cf0fac17e9c4f87b6d44414a3b55d1) · `411687c` | 交互参考 | 供应商表单、应用配置、切换和会话管理 | 录制从首次启动到切换的全流程，检查配置变更预览、旧设置保留及恢复。 |
 | [OpenMem](https://github.com/bcmyguest/openmem/tree/c6a90b3b72f38fbe4230876742ea640ddace4666) · `c6a90b3` | 首要直接竞品 | 统一向导、索引器、可替换 Provider。切换命令明确不迁移数据 | 对比从空环境安装、切换、重索引和回退的总步骤。[切换源码](https://github.com/bcmyguest/openmem/blob/c6a90b3b72f38fbe4230876742ea640ddace4666/cli/switch-memory-provider.mjs) |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent/tree/db230aed6d41b1bd3e48133980a7b491474c0bee) · `db230ae` | 协议参考 | 内置记忆可与一个外部 Provider 并存，统一生命周期 | 对照 [Provider](https://github.com/NousResearch/hermes-agent/blob/db230aed6d41b1bd3e48133980a7b491474c0bee/agent/memory_provider.py) 和 [Manager](https://github.com/NousResearch/hermes-agent/blob/db230aed6d41b1bd3e48133980a7b491474c0bee/agent/memory_manager.py) 检查后台写入、超时、关闭和插件工作量。 |
@@ -62,9 +62,9 @@
 
 ### 复核入口
 
-- [Provider 协议及迁移限制](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/provider-guide.md) · [HTTP 示例](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/examples/http_provider.mjs) · [配置示例](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/examples/engine_config.json) · [路由协议](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/router.md)
-- [REST、MCP 和控制台](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/service.md) · [计划执行与权限](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/context-plan.md) · [可视化页面](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/src/cma/map.html)
-- [0.23 测试记录](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/verification-0.23.md) · [0.22 上游测试记录](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/verification-0.22.md) · [实际版本及运行前提](https://github.com/haichangcharles/OpenCMAmemory/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/providers-native.md)
+- [Provider 协议及迁移限制](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/provider-guide.md) · [HTTP 示例](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/examples/http_provider.mjs) · [配置示例](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/examples/engine_config.json) · [路由协议](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/router.md)
+- [REST、MCP 和控制台](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/service.md) · [计划执行与权限](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/context-plan.md) · [可视化页面](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/src/cma/map.html)
+- [0.23 测试记录](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/verification-0.23.md) · [0.22 上游测试记录](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/verification-0.22.md) · [实际版本及运行前提](https://github.com/haichangcharles/MemoFerry/blob/464e737361c04f017312e73ffe5f27ac659a5854/docs/providers-native.md)
 - 0.22 的 Hindsight、EverOS、MemCog 记录包含预置数据和独立上游检查。0.23 没有对三者重新完成模型驱动全链路验证。Otter 的两道修订题依赖显式关系。两类结果都不能推出任意用户一键安装成功，或算法质量领先。
 
 ## 4｜接入架构与首发边界

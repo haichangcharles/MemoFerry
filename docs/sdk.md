@@ -2,7 +2,7 @@
 
 [Install](../README.md#quickstart) · [Studio](studio-en.md) · [Routing](router.md) · [Method reference](#api) · [Upgrade](upgrade.md) · [Diagnostics](runtime-info.md)
 
-MemoFerry 0.29.2 adds `memoferry.Client` and `memoferry.Memory`. They are the same classes as `cma.OpenCMAMemory` and `cma.Memory`. Advanced examples below use the full `cma` namespace. Run commands from the repository root in an activated environment.
+Install the `memoferry` distribution in a clean virtual environment. Import `memoferry.Client` and `memoferry.Memory`. They are the same classes as `cma.OpenCMAMemory` and `cma.Memory`. Advanced examples below use the full `cma` namespace. Run commands from the repository root in an activated environment.
 
 ## Choose an engine by name
 

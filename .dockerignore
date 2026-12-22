@@ -6,5 +6,9 @@
 !src/
 !src/cma/
 !src/cma/*.py
-!src/cma/map.html
-!src/cma/ranker.json
+!src/cma/*.html
+!src/cma/*.json
+!src/cma/*.whl
+!src/memoferry/
+!src/memoferry/*.py
+!PYPI.md

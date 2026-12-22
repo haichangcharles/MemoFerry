@@ -6,7 +6,7 @@
 
 ## 启动
 
-从[公开仓库](https://github.com/haichangcharles/OpenCMAmemory)取得源码。在 macOS 上可打开仓库根目录的 `Start.command`。也可以在仓库根目录执行以下命令。
+从[公开仓库](https://github.com/haichangcharles/MemoFerry)取得源码。在 macOS 上可打开仓库根目录的 `Start.command`。也可以在仓库根目录执行以下命令。
 
 ```bash
 python3 start_studio.py

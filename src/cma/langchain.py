@@ -1,4 +1,4 @@
-"""Optional LangChain integration. Install context-map-agent[langchain]."""
+"""Optional LangChain integration. Install memoferry[langchain]."""
 
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever

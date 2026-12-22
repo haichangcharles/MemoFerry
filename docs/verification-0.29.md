@@ -7,8 +7,8 @@
 准备 Python 3.12、Git、uv 或 pip 和一个已运行的本机模型。模型地址必须形如 `http://127.0.0.1:11434/v1`，能列出模型、处理 OpenAI 兼容的对话请求和结构化输出。仅有模型列表无法证明模型能完成记忆提取。为依赖、数据库和模型预留数 GB 空间。建议空闲时按顺序运行。
 
 ```bash
-git clone https://github.com/haichangcharles/OpenCMAmemory.git
-cd OpenCMAmemory
+git clone https://github.com/haichangcharles/MemoFerry.git
+cd MemoFerry
 mkdir -p "$HOME/opencma-demo-project"
 python3.12 start_studio.py --root "$HOME/opencma-demo-data" --project "$HOME/opencma-demo-project"
 ```

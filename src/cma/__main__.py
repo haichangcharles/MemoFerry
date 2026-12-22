@@ -8,8 +8,10 @@ from sqlite3 import Error
 from .client import Memory
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="cma", description=__doc__)
+def main(argv=None, *, prog="cma", version=None):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    if version:
+        parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
     parser.add_argument("--storage", default="~/.cma/memory.sqlite3")
     parser.add_argument("--user", required=True)
     parser.add_argument("--thread", default="default")

@@ -4,7 +4,7 @@
 
 ## Open Studio
 
-[Download the project](https://github.com/haichangcharles/OpenCMAmemory/archive/refs/heads/main.zip) and unzip it. On macOS, open **Start.command**. On Linux or macOS with Python 3.10+ you can also run the following from the checkout.
+[Download the project](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip) and unzip it. On macOS, open **Start.command**. On Linux or macOS with Python 3.10+ you can also run the following from the checkout.
 
 ```bash
 python3 start_studio.py

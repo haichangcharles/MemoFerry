@@ -1,16 +1,33 @@
-# MemoFerry release checklist
+# Releasing MemoFerry
 
-The public repository contains evaluation builds. A GitHub commit does not imply a package index release.
+The GitHub builds are available from [packages](../packages/). The first PyPI upload requires a maintainer license decision and a publisher registered with PyPI. A dry run never uploads packages.
 
-## Before public launch
+## One-time setup
 
-- Confirm the project name, distribution ownership and intended public domain. Keep the existing repository, package name, plugin entry points and CLI stable for this release.
-- Obtain the maintainer's license decision and review code, example packages, artwork and bundled assets for attribution and redistribution requirements. Add the approved license to the repository and distribution metadata. Update the READMEs and rebuild before publishing.
-- Build from a clean checkout with `python -m build`. Run `python -m twine check --strict dist/*`. Install the wheel and source archive separately in clean environments. Run the [compatibility matrix](../.github/workflows/compatibility.yml) and compare package checksums with the tagged revision.
-- Run the [quickstart](../README.md#quickstart) with an empty home directory. Confirm the original and current versions, native and hybrid Otter searches, and launch Studio. Verify an older SQLite store before and after switching readers on a backup.
-- Check the [static site](../website/) in both languages. Review installation commands, links, copy controls and the release number. Configure the approved public site URL in repository metadata and documentation.
-- With maintainer approval, tag the exact tested commit and publish the verified packages and site. Confirm installation outside the checkout. Retain the previous artifacts for rollback.
+1. Review component attribution, example plugins and font licenses. Commit the approved `LICENSE` file and set `project.license` in `pyproject.toml`. Update the license statements in both READMEs. Rebuild the distributions after this change.
+2. Configure a GitHub environment named [pypi](https://github.com/haichangcharles/MemoFerry/settings/environments) with protection for `main` and a reviewer where available.
+3. In [PyPI account publishing](https://pypi.org/manage/account/publishing/) add a pending GitHub publisher with the exact fields below. If the project exists under your control, add the publisher in the project's publishing settings instead. A pending publisher does not reserve a name. No API token is needed.
 
-## Compatibility
+| Field | Value |
+| --- | --- |
+| PyPI project | `memoferry` |
+| Owner | `haichangcharles` |
+| Repository | `MemoFerry` |
+| Workflow filename | `publish.yml` |
+| Environment | `pypi` |
 
-The `memoferry` import is included in `context-map-agent` from 0.29.2. Do not instruct users to install a separate package named `memoferry`. The original `cma` namespace, `opencma.providers` entry point and `OPENCMA_*` environment variables remain supported. Refer to [upgrade notes](upgrade.md) for changes that affect stored data.
+## Validate and release
+
+1. Verify the [compatibility jobs](https://github.com/haichangcharles/MemoFerry/actions/workflows/compatibility.yml) on the intended main commit. Test a backed-up workspace, both Otter routes, Studio and the bilingual quickstarts. Keep the old environment for rollback.
+2. Run [MemoFerry PyPI](https://github.com/haichangcharles/MemoFerry/actions/workflows/publish.yml) on `main` with the exact version from `pyproject.toml` and publishing unchecked. Review both artifacts and their metadata. To check locally, run `python -m build` and `python -m twine check --strict dist/*`.
+3. After release approval, rerun on the same commit with publishing checked. Verify the commit SHA before approving the environment. Only the publish job gets an OIDC identity. It downloads the build tested in that run. Do not reuse uploaded version numbers.
+4. Verify the hashes on PyPI against the published run, then test outside the checkout in a fresh environment. Tag the released commit and switch the website and READMEs to the registry command once verified.
+
+```bash
+python -m pip install --no-cache-dir --index-url https://pypi.org/simple memoferry
+python -m pip check
+memoferry --version
+python -I -c "from memoferry import Memory, Client"
+```
+
+See [upgrades](upgrade.md) for import compatibility and [PyPI's guide](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for first publication.

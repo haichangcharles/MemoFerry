@@ -77,7 +77,7 @@ cma-provider search robin --registry ./catalog
 
 ```bash
 cma-provider search otter --registry examples/marketplace
-cma-provider install otter --version 0.2.0 --registry examples/marketplace --sha256 5cd361ff4174492ab5921c790abe3d336cc9645f3e6ed439ada929f5dc5ec721
+cma-provider install otter --version 0.2.1 --registry examples/marketplace --sha256 907365a826ad89e2b44bb5f894002c5b4b8ebb8ff0923018bdc24fbc6e4f0865
 cma-provider check otter --disposable
 ```
 

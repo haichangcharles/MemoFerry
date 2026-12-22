@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- Package the SDK as `memoferry`. Add `memoferry --version` and `python -m memoferry`. Keep the existing CLI and Python API.
+- Update the provider generator, standalone examples, bundled Otter 0.2.1 and Docker build. Use a [fresh virtual environment](docs/upgrade.md) when upgrading.
+- Add a manual PyPI workflow with isolated installation checks. See [release status and setup](docs/release.md).
+
 ## 0.29.2
 
 - Add `from memoferry import Client, Memory`. Existing `cma` imports, entry points, configuration, and stored data remain compatible. No database migration is required for this SDK entry point.

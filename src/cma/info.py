@@ -19,7 +19,7 @@ from .writers import WRITER_API
 
 def _version(root):
     # A source checkout may shadow an unrelated installation on sys.path.
-    for dist in metadata.distributions(name="context-map-agent"):
+    for dist in metadata.distributions(name="memoferry"):
         if Path(dist.locate_file("cma")).resolve() == root:
             return dist.version
         direct = dist.read_text("direct_url.json")

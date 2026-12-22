@@ -1,0 +1,76 @@
+name: MemoFerry PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact project version, without v
+        required: true
+        type: string
+      publish:
+        description: Publish the checked distributions to PyPI
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'haichangcharles/MemoFerry' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check distribution name and release inputs
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, tomllib
+          project = tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]
+          if project["name"] != "memoferry" or project["version"] != os.environ["VERSION"]:
+              raise SystemExit("Check distribution name and version")
+          if os.environ["PUBLISH"] == "true" and not (
+              project.get("license") and pathlib.Path("LICENSE").is_file()
+          ):
+              raise SystemExit("Add the approved LICENSE and project.license before publishing")
+          PY
+      - name: Build and test both distributions
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            venv=$(mktemp -d)
+            python -m venv "$venv"
+            "$venv/bin/python" -m pip install "$artifact"
+            "$venv/bin/python" -m pip check
+            "$venv/bin/python" -m unittest discover -s tests
+            (cd "$RUNNER_TEMP" && "$venv/bin/memoferry" --version && "$venv/bin/python" -I -c 'from memoferry import Memory, Client')
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/memoferry/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

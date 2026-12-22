@@ -30,6 +30,11 @@ class QuickstartTests(unittest.TestCase):
         english = examples("README.md")
         self.assertEqual(len(english), 2)
         self.assertEqual(english, examples("README.zh-CN.md"))
+        pypi = examples("PYPI.md")
+        self.assertEqual(len(pypi), 1)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            exec(pypi[0], {})
+        self.assertIn("black", output.getvalue())
         namespace = {}
         exec(english[0], namespace)
         self.assertIn("black", namespace["current"])

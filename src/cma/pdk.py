@@ -26,7 +26,7 @@ name = "opencma-{name}"
 version = "0.1.0"
 description = "{name} memory provider for MemoFerry"
 requires-python = ">=3.10"
-dependencies = ["context-map-agent>=0.23.0.dev1,<1"]
+dependencies = ["memoferry>=0.30,<1"]
 
 [project.entry-points."opencma.providers"]
 {name} = "{module}:PROVIDER"

@@ -54,7 +54,7 @@ class RouterClient:
             import httpx
         except ImportError as error:
             raise ImportError(
-                "HTTP routing needs the router extra. Install context-map-agent[router] or .[router] from a checkout."
+                "HTTP routing needs the router extra. Install memoferry[router] or .[router] from a checkout."
             ) from error
 
         self._http = httpx.Client(

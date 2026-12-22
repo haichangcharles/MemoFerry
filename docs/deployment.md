@@ -39,4 +39,4 @@ Use a clean checkout and Python 3.12 for the full integration suite. An optional
 
 ## Package registry
 
-Release artifacts and SHA-256 hashes are distributed through GitHub. CI only validates them. Registry publication is separate and irreversible for a given version. Verify control of the context-map-agent project name, licensing and release approval before using TestPyPI or PyPI. Keep registry credentials outside the source tree. Prefer [trusted publishing](https://docs.pypi.org/trusted-publishers/) and an explicitly approved release environment. No API token is bundled.
+See the [release checklist](release.md) for GitHub downloads and PyPI trusted publishing. Registry credentials do not belong in the source tree or container.

@@ -3,7 +3,7 @@
 import json
 import subprocess
 import sys
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -74,7 +74,11 @@ def exercise(action, db):
                     ("tickets", {}),
                 ]:
                     views.append(m.search(query, **scope, **options))
-        return dict(sdk=version("context-map-agent"), exports=exports, views=views)
+        try:
+            sdk = version("memoferry")
+        except PackageNotFoundError:
+            sdk = version("context-map-agent")
+        return dict(sdk=sdk, exports=exports, views=views)
 
 
 def verify(old_python):

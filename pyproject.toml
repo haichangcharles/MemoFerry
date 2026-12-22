@@ -3,18 +3,19 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "context-map-agent"
-version = "0.29.2"
+name = "memoferry"
+version = "0.30.0"
 description = "MemoFerry routes agent memory across providers and tracks revisions locally"
-readme = "README.md"
+readme = "PYPI.md"
 requires-python = ">=3.10"
 dependencies = ["PyStemmer==3.2.1"]
 
 [project.urls]
-Documentation = "https://github.com/haichangcharles/OpenCMAmemory/blob/main/docs/sdk.md"
-Repository = "https://github.com/haichangcharles/OpenCMAmemory"
-Issues = "https://github.com/haichangcharles/OpenCMAmemory/issues"
-Changelog = "https://github.com/haichangcharles/OpenCMAmemory/blob/main/CHANGELOG.md"
+Homepage = "https://memoferry.charlesli2002.chatgpt.site/"
+Documentation = "https://github.com/haichangcharles/MemoFerry/blob/main/docs/sdk.md"
+Repository = "https://github.com/haichangcharles/MemoFerry"
+Issues = "https://github.com/haichangcharles/MemoFerry/issues"
+Changelog = "https://github.com/haichangcharles/MemoFerry/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -41,6 +42,7 @@ local = ["langchain-core>=1,<2","scikit-learn>=1.5,<2"]
 langgraph = ["langchain-core>=1,<2", "langgraph>=1,<2"]
 
 [project.scripts]
+memoferry = "memoferry.__main__:main"
 cma-provider = "cma.pdk:main"
 cma-serve = "cma.service:main"
 cma-mcp = "cma.mcp_server:main"

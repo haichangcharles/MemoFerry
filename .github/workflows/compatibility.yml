@@ -1,4 +1,4 @@
-name: OpenCMAmemory compatibility
+name: MemoFerry compatibility
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -40,6 +40,8 @@ jobs:
           .venv-old/bin/python -m pip install packages/0.22.0/*.whl
           python examples/verify_upgrade.py .venv-old/bin/python
           .venv-old/bin/python -m pip install packages/0.23.0/*.whl
+          python examples/verify_upgrade.py .venv-old/bin/python
+          .venv-old/bin/python -m pip install packages/0.29.2/*.whl
           python examples/verify_upgrade.py .venv-old/bin/python
       - if: matrix.python == '3.12'
         run: |

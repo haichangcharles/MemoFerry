@@ -12,8 +12,19 @@
 
 在 macOS 或 Linux 上准备带 SQLite 的 Python 3.10+。本地示例无需模型、API 密钥或数据库服务。
 
+在新的虚拟环境中安装 GitHub 上的 wheel。首次发布到 PyPI 后即可使用 `pip install memoferry`。
+
 ```bash
-git clone https://github.com/haichangcharles/OpenCMAmemory.git MemoFerry
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.30.0/memoferry-0.30.0-py3-none-any.whl
+memoferry --version
+```
+
+如果要从源码启动工作台或运行插件示例，可以单独克隆仓库。
+
+```bash
+git clone https://github.com/haichangcharles/MemoFerry.git MemoFerry
 cd MemoFerry
 python3 -m venv .venv
 source .venv/bin/activate
@@ -58,7 +69,7 @@ with Client(engine="otter", user_id="alice") as m:
 
 ## 打开工作台
 
-在仓库根目录运行 `python3 start_studio.py`。也可以[下载压缩包](https://github.com/haichangcharles/OpenCMAmemory/archive/refs/heads/main.zip)，在 macOS 上解压后打开 **Start.command**。首次启动会单独创建环境并安装依赖。
+在仓库根目录运行 `python3 start_studio.py`。也可以[下载压缩包](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip)，在 macOS 上解压后打开 **Start.command**。首次启动会单独创建环境并安装依赖。
 
 选择 **Otter**，写入一条记忆并搜索。打开 **CMA 混合** 后重复搜索。进入 **引擎对比** 比较结果，或在 **历史迁移与恢复点** 检查切换后能保留哪些内容。
 
@@ -75,8 +86,8 @@ with Client(engine="otter", user_id="alice") as m:
 
 ## 开发与验证
 
-安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/OpenCMAmemory/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
+安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/MemoFerry/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
 
-**0.29.2** · [安装包与校验值](packages/0.29.2/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+**0.30.0** · [安装包与校验值](packages/0.30.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
 
 项目许可证待确定。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

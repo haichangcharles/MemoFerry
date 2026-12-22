@@ -10,10 +10,21 @@ Use an engine’s native search on its own, or add CMA to select and format the 
 
 ## Quickstart
 
-Use Python 3.10+ with SQLite. The local example runs without a model, API key or database server. On macOS or Linux, run
+Use Python 3.10+ with SQLite. The local example runs without a model, API key or database server. The shell examples use macOS or Linux.
+
+Install the GitHub wheel in a fresh virtual environment. The short command `pip install memoferry` will be available after the first PyPI upload.
 
 ```bash
-git clone https://github.com/haichangcharles/OpenCMAmemory.git MemoFerry
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.30.0/memoferry-0.30.0-py3-none-any.whl
+memoferry --version
+```
+
+To run Studio and the provider examples from source, use a separate checkout.
+
+```bash
+git clone https://github.com/haichangcharles/MemoFerry.git MemoFerry
 cd MemoFerry
 python3 -m venv .venv
 source .venv/bin/activate
@@ -58,7 +69,7 @@ A route change leaves the source store in place. The `/cma` suffix applies CMA t
 
 ## Use Studio
 
-[Download and unzip the repository](https://github.com/haichangcharles/OpenCMAmemory/archive/refs/heads/main.zip) or use the checkout above. Run `python3 start_studio.py` at the project root. On macOS you can also open **Start.command**. The first launch installs dependencies in a separate environment.
+[Download and unzip the repository](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip) or use the checkout above. Run `python3 start_studio.py` at the project root. On macOS you can also open **Start.command**. The first launch installs dependencies in a separate environment.
 
 Select **Otter**, save a note and search for it. Turn on **CMA 混合** and repeat the query. Use **引擎对比** for side-by-side results or **历史迁移与恢复点** to inspect what a transfer will retain.
 
@@ -75,8 +86,8 @@ Use Python 3.12, Git and a running local model for managed Hindsight or EverMemO
 
 ## Development
 
-Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/OpenCMAmemory/issues), include the Python version, provider version and a minimal example with private content removed.
+Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/MemoFerry/issues), include the Python version, provider version and a minimal example with private content removed.
 
-**0.29.2** · [Wheel](packages/0.29.2/context_map_agent-0.29.2-py3-none-any.whl) · [Source archive](packages/0.29.2/context_map_agent-0.29.2.tar.gz) · [Checksums](packages/0.29.2/SHA256SUMS) · [Website source](website/)
+**0.30.0** · [Wheel](packages/0.30.0/memoferry-0.30.0-py3-none-any.whl) · [Source archive](packages/0.30.0/memoferry-0.30.0.tar.gz) · [Checksums](packages/0.30.0/SHA256SUMS) · [Website source](website/)
 
 The project license is pending. See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).

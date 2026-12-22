@@ -3,7 +3,7 @@
   "providers": {
     "otter": {
       "path": "otter.sqlite3",
-      "pin": {"distribution": "opencma-otter", "version": "0.2.0", "revision": "2"}
+      "pin": {"distribution": "opencma-otter", "version": "0.2.1", "revision": "2"}
     },
     "cma": {"storage": "local.sqlite3"}
   },

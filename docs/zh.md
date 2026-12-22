@@ -2,7 +2,7 @@
 
 [快速开始](../README.zh-CN.md) · [工作台](studio.md) · [SDK](sdk.md)
 
-MemoFerry（原 OpenCMAmemory）是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
+MemoFerry 是一个可自托管的记忆与上下文路由框架。应用使用一套接口，在多个提供方之间切换。CMA 是内置的自研引擎，用户也可以独立使用第三方引擎。
 
 ## 0.29.0 本机引擎、自动接续与历史库
 
@@ -49,9 +49,9 @@ python examples/verify_switch.py
 ```
 
 ```python
-from cma import OpenCMAMemory
+from memoferry import Client
 
-with OpenCMAMemory(engine="otter", user_id="alice") as m:
+with Client(engine="otter", user_id="alice") as m:
     m.add("海报使用黑色")
     print(m.search("海报", engine="otter/cma")["context"])
 ```

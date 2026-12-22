@@ -4,17 +4,17 @@
 
 **面向 AI Agent 的记忆路由框架。** 用一套 Python 接口接入多个记忆引擎，比较同一个问题在不同引擎下的召回结果，并决定 Agent 应该读取哪个版本的记忆。
 
-[English](README.md) · [工作台](docs/studio.md) · [Python SDK](docs/sdk.md) · [插件开发](docs/provider-guide.md) · [版本说明](docs/zh.md)
+[官网](https://memoferry.charlesli2002.chatgpt.site/?lang=zh) · [English](README.md) · [工作台](docs/studio.md) · [Python SDK](docs/sdk.md) · [插件开发](docs/provider-guide.md) · [版本说明](docs/zh.md)
 
-MemoFerry 原名 OpenCMAmemory。仓库地址、发行包 `context-map-agent`、`cma` 导入路径与命令行保持兼容。使用外部引擎时，可以独立使用原生检索，也可以加上 CMA。
+你可以直接使用引擎的原生检索，也可以用 CMA 筛选和组织返回给 Agent 的上下文。
 
 ## 快速开始
 
 在 macOS 或 Linux 上准备带 SQLite 的 Python 3.10+。本地示例无需模型、API 密钥或数据库服务。
 
 ```bash
-git clone https://github.com/haichangcharles/OpenCMAmemory.git
-cd OpenCMAmemory
+git clone https://github.com/haichangcharles/OpenCMAmemory.git MemoFerry
+cd MemoFerry
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .

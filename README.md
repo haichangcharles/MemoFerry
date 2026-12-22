@@ -4,17 +4,17 @@
 
 **Memory routing for AI agents.** Connect several memory engines through one Python API. Run the same query against each engine, inspect what comes back, and choose which version of a fact the agent sees.
 
-[简体中文](README.zh-CN.md) · [Python SDK](docs/sdk.md) · [Studio](docs/studio-en.md) · [Provider guide](docs/provider-guide.md) · [Changelog](CHANGELOG.md)
+[Website](https://memoferry.charlesli2002.chatgpt.site/) · [简体中文](README.zh-CN.md) · [Python SDK](docs/sdk.md) · [Studio](docs/studio-en.md) · [Provider guide](docs/provider-guide.md) · [Changelog](CHANGELOG.md)
 
-MemoFerry was previously called OpenCMAmemory. The repository URL, `context-map-agent` distribution, `cma` imports and CLI commands still work. **CMA is optional for external engines.**
+Use an engine’s native search on its own, or add CMA to select and format the results for your agent.
 
 ## Quickstart
 
 Use Python 3.10+ with SQLite. The local example runs without a model, API key or database server. On macOS or Linux, run
 
 ```bash
-git clone https://github.com/haichangcharles/OpenCMAmemory.git
-cd OpenCMAmemory
+git clone https://github.com/haichangcharles/OpenCMAmemory.git MemoFerry
+cd MemoFerry
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .

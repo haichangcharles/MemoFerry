@@ -1,7 +1,7 @@
 'use strict'
 const $ = id => document.getElementById(id)
 const repo = 'https://github.com/haichangcharles/OpenCMAmemory'
-const clone = 'git clone '+repo+'.git\ncd OpenCMAmemory\n'
+const clone = 'git clone '+repo+'.git MemoFerry\ncd MemoFerry\n'
 const modes = {
   sdk: {
     commands: clone+'python3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install .\npython examples/quickstart.py',

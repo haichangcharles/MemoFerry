@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0
+
+- Package Studio and MCP with the default installation; add `memoferry studio` with automatic Git project discovery and separate local storage per project.
+- Add a first-run path to create keyed facts and share them with another coding client using a reviewed peer grant.
+- Enable Codex configuration on Python 3.10 through the TOML compatibility reader. Keep legacy launcher and explicit storage paths compatible.
+- Add clean-install and agent continuity acceptance tests. See [verification and boundaries](docs/verification-0.33.md).
+
 ## 0.32.0
 
 - License MemoFerry under Apache 2.0 and include license metadata and text in both distributions.

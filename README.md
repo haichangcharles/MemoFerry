@@ -80,7 +80,17 @@ memoferry benchmark -i conversations.json -d runs/personal --budget 1024
 
 ## Use Studio
 
-[Download and unzip the repository](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip) or use the checkout above. Run `python3 start_studio.py` at the project root. On macOS you can also open **Start.command**. The first launch installs dependencies in a separate environment.
+Install MemoFerry and launch Studio from the project you want to share.
+
+```bash
+pip install memoferry
+cd /path/to/your/project
+memoferry studio
+```
+
+Save a keyed fact, select **连接 Agent**, then approve the Claude Code or Codex configuration. Use the peer shortcut to share the same selected keys with the other client. Approve automatic handoff separately in Studio and trust each client's hooks. Start a new session in the same project. Only authorized current facts and the latest eligible reply are shared. Existing subscriptions stay pinned to their original source when you change the Studio route.
+
+The launcher detects the Git root and isolates data per project. To open an older shared workspace, add `--root ~/.opencma`. [User journey and verification](docs/verification-0.33.md).
 
 Select **Otter**, save a note and search for it. Turn on **CMA 混合** and repeat the query. Use **引擎对比** for side-by-side results or **历史迁移与恢复点** to inspect what a transfer will retain.
 
@@ -99,6 +109,6 @@ Use Python 3.12, Git and a running local model for managed Hindsight or EverMemO
 
 Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/MemoFerry/issues), include the Python version, provider version and a minimal example with private content removed.
 
-**0.32.0** · [PyPI files and hashes](https://pypi.org/project/memoferry/0.32.0/#files) · [GitHub builds](packages/0.32.0/) · [Website source](website/)
+[PyPI releases and hashes](https://pypi.org/project/memoferry/#files) · [GitHub builds](packages/) · [Website source](website/)
 
 [Apache License 2.0](LICENSE) · © 2026 Haichang Li. Website fonts retain their [SIL Open Font Licenses](website/fonts/). See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).

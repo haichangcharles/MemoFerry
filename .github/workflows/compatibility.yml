@@ -22,6 +22,7 @@ jobs:
           python -m twine check --strict dist/*
           python -m pip install dist/*.whl
           python -m unittest discover -s tests
+          python examples/verify_install.py
           python -m pip install ./examples/reader_plugin ./examples/writer_plugin
           python examples/verify_reader.py
           python examples/verify_writer.py
@@ -118,3 +119,20 @@ jobs:
           python -m pip install . ./benchmark
           python -m pip check
           python examples/verify_pmb.py benchmark/examples/demo.jsonl
+  real-agent-clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install .
+          npm install --prefix "$RUNNER_TEMP/clients" --no-audit --no-fund @anthropic-ai/claude-code@2.1.355 @openai/codex@0.179.0
+          python examples/verify_agent_clients.py --claude "$RUNNER_TEMP/clients/node_modules/.bin/claude" --codex "$RUNNER_TEMP/clients/node_modules/.bin/codex"

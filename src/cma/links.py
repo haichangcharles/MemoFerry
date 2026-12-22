@@ -70,7 +70,7 @@ class Config:
                 raise ValueError("Not a regular small config")
             self.raw = self.path.read_bytes()
             if self.path.suffix == ".toml":
-                import tomllib
+                from ._toml import tomllib
 
                 self.data = tomllib.loads(self.raw.decode("utf8"))
             else:
@@ -89,7 +89,7 @@ class Config:
 
     def render(self, key, command, *, remove=False, created_section=False):
         if self.path.suffix == ".toml":
-            import tomllib
+            from ._toml import tomllib
 
             original = self.raw or b""
             lines = ["", f"[mcp_servers.{key}]"] + [
@@ -339,7 +339,7 @@ def status(s):
     return dict(
         rows=rows,
         available=bool(find_spec("mcp")),
-        clients=[c for c in FILES if c != "codex" or find_spec("tomllib")],
+        clients=list(FILES),
     )
 
 

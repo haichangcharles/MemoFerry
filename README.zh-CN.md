@@ -80,7 +80,17 @@ memoferry benchmark -i conversations.json -d runs/personal --budget 1024
 
 ## 打开工作台
 
-在仓库根目录运行 `python3 start_studio.py`。也可以[下载压缩包](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip)，在 macOS 上解压后打开 **Start.command**。首次启动会单独创建环境并安装依赖。
+在需要共享上下文的项目目录启动工作台，无需克隆仓库或额外安装 Studio。
+
+```bash
+pip install memoferry
+cd /path/to/your/project
+memoferry studio
+```
+
+保存带键事实后点击「连接 Agent」，审阅并确认 Claude Code 或 Codex 配置。首个客户端连接后，使用接续快捷按钮向另一客户端授权相同事实。自动接续需单独批准，并信任项目 Hook。新会话读取已授权的最新事实及符合条件的上一轮回复。工作台切换引擎时，已有订阅固定在原来源。
+
+启动器自动识别 Git 根目录并隔离项目数据；老工作区可通过 `--root ~/.opencma` 打开。[实际验证记录](docs/verification-0.33.md)。
 
 选择 **Otter**，写入一条记忆并搜索。打开 **CMA 混合** 后重复搜索。进入 **引擎对比** 比较结果，或在 **历史迁移与恢复点** 检查切换后能保留哪些内容。
 
@@ -99,6 +109,6 @@ memoferry benchmark -i conversations.json -d runs/personal --budget 1024
 
 安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/MemoFerry/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
 
-**0.32.0** · [PyPI 安装包与校验值](https://pypi.org/project/memoferry/0.32.0/#files) · [GitHub 构建](packages/0.32.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+[PyPI 安装包与校验值](https://pypi.org/project/memoferry/#files) · [GitHub 构建](packages/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
 
 本项目采用 [Apache License 2.0](LICENSE)，© 2026 Haichang Li。官网字体保留各自的 [SIL Open Font License](website/fonts/)。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

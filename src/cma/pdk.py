@@ -88,8 +88,8 @@ def check_native(native):
             native.close()
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="cma-provider")
+def main(argv=None, *, prog="cma-provider", studio_defaults=None):
+    p = argparse.ArgumentParser(prog=prog)
     subs = p.add_subparsers(dest="action", required=True)
     audit = subs.add_parser("doctor")
     audit.add_argument("--root", default="~/.opencma")
@@ -115,9 +115,9 @@ def main(argv=None):
                 help="Drop executable snapshots, keep draft and data",
             )
     studio = subs.add_parser("studio")
-    studio.add_argument("--root", default="~/.opencma")
+    studio.add_argument("--root", default=None if studio_defaults else "~/.opencma")
     studio.add_argument("--project", type=Path)
-    studio.add_argument("--port", type=int, default=8767)
+    studio.add_argument("--port", type=int, default=0 if studio_defaults else 8767)
     studio.add_argument("--user", default="local")
     studio.add_argument("--thread", default="default")
     studio.add_argument("--registry")
@@ -174,6 +174,8 @@ def main(argv=None):
     if args.action == "studio":
         from .studio_app import launch
 
+        if studio_defaults:
+            studio_defaults(args)
         launch(args)
         return
     if args.action in {"serve", "benchmark"}:

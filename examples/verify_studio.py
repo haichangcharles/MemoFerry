@@ -265,7 +265,7 @@ def main(scenario=None, *, with_python=False):
                     [
                         args.python,
                         "-m",
-                        "cma.pdk",
+                        "cma.pdk" if args.live else "memoferry",
                         "studio",
                         "--root",
                         str(root),

@@ -12,6 +12,8 @@
 python3 start_studio.py
 ```
 
+也可直接在工作项目目录运行 `pip install memoferry`、`memoferry studio`，基础客户端与工作台依赖已包含。新入口自动识别 Git 根目录，按项目隔离数据，并使用可用的本地端口。旧工作区显式指定 `--root ~/.opencma`。原入口默认路径与端口保持不变。
+
 建议使用 Python 3.12。首次启动会在仓库下创建 .venv-studio，使用 uv 或 pip 安装当前版本及客户端依赖。首次获取依赖需要可用的包索引或缓存。再次启动会检查代码摘要。命令行参数透传给 `cma-provider studio`。标准 Python 安装方式为 `python -m pip install '.[studio]'`，随后运行 `cma-provider studio`。使用已经安装的 SDK 时请确认插件与 Studio 位于同一环境。
 
 工作台默认只监听 127.0.0.1:8767。浏览器通过一次启动链接取得进程级随机令牌，随后清除地址栏片段。保护本机账户和浏览器，避免分享启动链接。无图形环境可通过进程环境安全注入长随机 OPENCMA_STUDIO_TOKEN，并运行 `cma-provider studio --no-browser`。锁定页面清空页面状态。终止进程才会关闭所有客户端。非密钥配置和本机数据默认位于 ~/.opencma，可通过 --root 更换。

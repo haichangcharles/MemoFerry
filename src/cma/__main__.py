@@ -11,7 +11,7 @@ from .client import Memory
 def main(argv=None, *, prog="cma", version=None):
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     if version:
-        parser.epilog = "For Personal Memory Benchmark, run memoferry benchmark --help."
+        parser.epilog = "Open the workbench with memoferry studio. Run memoferry benchmark --help for evaluation."
         parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
     parser.add_argument("--storage", default="~/.cma/memory.sqlite3")
     parser.add_argument("--user", required=True)

@@ -94,6 +94,10 @@ dialog::backdrop{background:#112b3170}
 <button id="hybrid" aria-pressed="false">CMA 混合</button></div>
 <div id="using"><span class="pill" id="route"></span><small id="usage"></small></div>
 <p id="mode"></p><div id="undoPane" hidden></div>
+<div id="onboard" hidden>
+<p>在一个项目内保存记忆，再连接 Claude Code 和 Codex。连接只共享你选中的事实。</p>
+<div class="row"><button id="firstFact">保存项目事实</button><button id="firstConnect">连接 Agent</button></div>
+</div>
 <div id="learning" hidden><label><input type="checkbox" id="smart"> 根据反馈自动选择原生或混合</label><p><small id="scores"></small></p><br></div>
 <form id="search"><input id="query" required maxlength="8192" aria-label="检索记忆" placeholder="查找一条记忆…"><button class="primary" id="submit">检索</button></form>
 <div id="result" hidden><small id="receipt"></small><div id="evidence"></div>
@@ -187,7 +191,7 @@ dialog::backdrop{background:#112b3170}
 <details class="tool" id="health"><summary id="healthTitle">Memory Doctor</summary>
 <div class="row"><small>只读检查 · 不会启动服务或清理原库</small><button id="rescan">重新检查</button></div>
 <div id="healthBody"></div></details>
-<details id="subscriptions" class="tool"><summary>连接编程客户端 · 只读订阅</summary>
+<details id="subscriptions" class="tool"><summary>连接 Agent · 跨会话接续</summary>
 <p id="linkInfo"></p><div id="linkList"></div>
 <div id="linkForm">
 <div class="row">
@@ -782,7 +786,7 @@ function linksPanel(data){
  resetLinks()
  const local=data.default?.endsWith('/local')
  $('linkForm').hidden=!data.project_check||!local||!data.links.available
- $('linkInfo').textContent=!data.project_check?'先在 Memory Doctor 选择项目文件夹。':!data.links.available?'请使用 Studio 启动器安装 MCP 组件。':!local?'请先切换到本地 CMA 库。':'项目 '+data.health.project+' · '+display(data.default)+'。只允许读取勾选键的最新值，跟随绑定的 Git 分支。仅连接受信任的本机客户端。'
+ $('linkInfo').textContent=!data.project_check?'请在 Memory Doctor 选择项目，或在项目目录运行 memoferry studio。':!data.links.available?'请升级 MemoFerry 或安装 memoferry[studio]。':!local?'请先切换到本地 CMA 库。':'项目 '+data.health.project+' · '+display(data.default)+'。只允许读取勾选键的最新值，跟随绑定的 Git 分支。仅连接受信任的本机客户端。'
  for(const name of data.links.clients){
   const o=el('option',clients[name]);o.value=name;$('hostApp').append(o)
  }
@@ -793,6 +797,14 @@ function linksPanel(data){
   box.append(el('p',display(r.source)+'　'+r.keys.join('、')+'　截止 '+new Date(r.expires*1000).toLocaleString()))
   box.append(el('small',r.file+' · '+r.link))
   if(r.state==='cleanup')box.append(el('p','配置已更改或属于另一项目。请核对对应文件，手动移除上述条目后重试。','warn'))
+  const peer=r.client==='claude'?'codex':'claude'
+  if(['claude','codex'].includes(r.client)&&r.state==='ready'&&r.source===data.default&&data.links.clients.includes(peer)&&!data.links.rows.some(v=>v.client===peer&&v.ref===r.ref&&v.state!=='other')){
+   box.append(button('让 '+clients[peer]+' 接续同一组记忆',()=>run(async()=>{
+    const req={source:r.source,client:peer,keys:r.keys,hours:Number($('hours').value)}
+    const preview=await api('/studio/links/preview',req)
+    return ()=>{ $('hostApp').value=peer;showLinkPreview(req,preview);$('linkReview').scrollIntoView({block:'nearest'}) }
+   })))
+  }
   if(r.automatic)box.append(el('p','已登记自动接续 · 需宿主批准并启用 Hook'))
   else if(r.state==='ready'&&['codex','claude'].includes(r.client))box.append(button('启用自动接续',()=>run(async()=>{
    const review=await api('/studio/links/automatic',{item:r.item})
@@ -827,13 +839,14 @@ $('planLink').onclick=()=>run(async()=>{
  clearPreview()
  const req={source:state.default,client:$('hostApp').value,keys:checked('allowed'),hours:Number($('hours').value)}
  const data=await api('/studio/links/preview',req)
- return ()=>{
+ return ()=>showLinkPreview(req,data)
+})
+function showLinkPreview(req,data){
   linkRequest={...req,review_id:data.review_id}
   $('linkSummary').textContent=clients[req.client]+' · '+(data.ref??'非 Git 项目')+' · '+(data.add?'新增配置 ':'复用现有连接 ')+data.file+' · '+req.hours+' 小时'
   $('linkCommand').textContent=JSON.stringify({[data.link]:data.command},null,2)+'\n'+data.selected.map(v=>v.key+' = '+v.value).join('\n')
   $('linkReview').hidden=false
- }
-})
+}
 $('enableLink').onclick=()=>run(async()=>{
  const info=await api('/studio/links/install',linkRequest)
  return ()=>{show(info);notice('已配置。重新载入项目并批准 MCP 服务，调用 current_context 读取授权内容。')}
@@ -882,11 +895,20 @@ function repair(action,file,review_id){
  })
 }
 $('rescan').onclick=()=>repair('scan')
+$('firstFact').onclick=()=>{
+ $('versions').open=true;$('listFacts').click();$('versions').scrollIntoView({block:'start'})
+}
+$('firstConnect').onclick=()=>{
+ const id=state?.project_check?'subscriptions':'health'
+ $(id).open=true;$(id).scrollIntoView({block:'start'})
+ if(id==='subscriptions'&&!$('linkForm').hidden)$('availableKeys').click()
+}
 function show(data){
  state=data;clearOutput();$('smart').checked=false;$('learning').hidden=!data.auto_search;scores(data)
  $('workspace').hidden=false;$('login').hidden=true;$('logout').hidden=false
  $('identity').textContent=data.user+' / '+data.thread
  doctorPanel(data)
+ $('onboard').hidden=!(data.default?.endsWith('/local')&&data.links.rows.length===0)
  const active=data.default,selected=active?.split('/')[0],mixed=active?.endsWith('/cma')
  const journal=data.services[selected]
  $('vaultScan').hidden=!journal

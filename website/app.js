@@ -9,8 +9,8 @@ const modes = {
     label: ['Python reference', 'Python 接口文档'], path:'docs/sdk.md'
   },
   studio: {
-    commands: clone+'python3 start_studio.py',
-    help: ['Open the local workbench on macOS or Linux with Python 3.12. Select Otter to try search offline. The first launch installs dependencies.', '在 macOS 或 Linux 上使用 Python 3.12 启动工作台。首次启动会安装依赖，选择 Otter 即可离线体验检索。'],
+    commands: 'pip install memoferry\ncd /path/to/your/project\nmemoferry studio',
+    help: ['Launch Studio in your project. Save a fact, then connect a coding agent. No model key is needed for the local workspace.', '在项目目录启动工作台，保存事实并连接编程客户端。本地工作区无需模型密钥。'],
     label: ['Studio guide', '工作台指南'], path:'docs/studio.md'
   }
 }

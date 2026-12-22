@@ -51,7 +51,8 @@ def scenario(page, url, token, services, python):
     page.set_default_timeout(10000)
     page.on("dialog", lambda d: d.accept())
     page.goto(url + "/#" + token)
-    page.click("#versions summary")
+    page.click("#firstFact")
+    expect(page.locator("#versions")).to_have_attribute("open", "")
 
     def save(key, value):
         page.click("#listFacts")
@@ -63,13 +64,17 @@ def scenario(page, url, token, services, python):
 
     save("confidential", "personal note")
     save("poster.color", "red")
-    page.click("#subscriptions summary")
+    page.click("#firstConnect")
+    expect(page.locator("#subscriptions")).to_have_attribute("open", "")
     hosts = []
     for host in ["claude", "codex"]:
-        page.select_option("#hostApp", host)
-        page.click("#availableKeys")
-        page.locator("#allowed label", has_text="poster.color").locator("input").check()
-        page.click("#planLink")
+        if host == "codex":
+            page.get_by_role("button", name="让 Codex 接续同一组记忆").click()
+        else:
+            page.select_option("#hostApp", host)
+            page.click("#availableKeys")
+            page.locator("#allowed label", has_text="poster.color").locator("input").check()
+            page.click("#planLink")
         expect(page.locator("#linkSummary")).to_be_visible()
         text = page.locator("#linkCommand").inner_text()
         assert "personal note" not in text and token not in text
@@ -159,11 +164,11 @@ def scenario(page, url, token, services, python):
     hook(1, "Stop", "Review print proof")
     assert "Review print proof" in hook(0, "SessionStart")
     check(1, "black")
-    page.locator("#linkList article", has_text="Claude Code").locator("button").click()
+    page.locator("#linkList article", has_text="Claude Code").get_by_role("button", name="撤销订阅").click()
     expect(page.locator("#linkList article")).to_have_count(1)
     check(0, "revoked")
     assert not hook(0, "SessionStart")
-    page.locator("#linkList button").click()
+    page.locator("#linkList").get_by_role("button", name="撤销订阅").click()
     expect(page.locator("#linkList article")).to_have_count(0)
     project = Path(hosts[0][-2]).parent / "test-project"
     assert not (project / ".claude/settings.local.json").exists()

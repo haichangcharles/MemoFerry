@@ -36,7 +36,7 @@ def _read(project, rel):
         raise ValueError("Expected a small file")
     raw = path.read_text(encoding="utf8")
     if rel.endswith(".toml"):
-        import tomllib
+        from ._toml import tomllib
 
         return tomllib.loads(raw)
     return json.loads(raw)

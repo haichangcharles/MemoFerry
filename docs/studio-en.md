@@ -4,18 +4,19 @@
 
 ## Open Studio
 
-[Download the project](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip) and unzip it. On macOS, open **Start.command**. On Linux or macOS with Python 3.10+ you can also run the following from the checkout.
+From the project to share, run:
 
 ```bash
-python3 start_studio.py
+pip install memoferry
+memoferry studio
 ```
 
-The launcher prepares a project-local environment and opens the browser. Activate **Otter** to try local memory, write a note, search it, then switch **CMA 混合** on. Compare the two views of one store without copying data. Choose **批量接入** to connect several sources together.
+The packaged launcher detects the Git root, opens a loopback browser session and creates private project-specific data under `~/.opencma/projects/`. To open legacy shared data, explicitly add `--root ~/.opencma`. The repository launcher and macOS **Start.command** remain available. Activate **Otter** to try local memory, write a note, search it, then switch **CMA 混合** on. Compare the two views of one store without copying data. Choose **批量接入** to connect several sources together.
 
 - Choose **Mem0 OSS → 安装并启用** on macOS or Linux. A separate worker runs the official SDK with local Qdrant, lexical embeddings and raw writes. Package installation requires network access or cached wheels. Disconnect stops the worker. Removing the runtime keeps the database.
 - Save a named checkpoint, edit keyed facts, inspect a three-way difference, choose a side for each conflict and open the result in an independent workspace. Compare two routes with the same query in **引擎对比**.
 - Select a project, grant read-only subscriptions to individual CMA keys, and reload the client. The optional MCP tool follows approved Git branches. Only use trusted projects and local clients. Do not commit machine-specific configuration.
-- Check for repeated submissions with Memory Doctor. Inspect a project using the desktop folder picker or start with `python3 start_studio.py --project /path/to/project`. Approve or undo a duplicate hook repair while Studio is running.
+- Check for repeated submissions with Memory Doctor. Inspect a project using the desktop folder picker or start with `memoferry studio --project /path/to/project`. Approve or undo a duplicate hook repair while Studio is running.
 - Preview two sources, select a single value for each disputed key and switch to a verified local copy. Switch back or reopen the copy at any time while its storage and provider remain available. For CMA and Otter, review additions separately before combining them with the original in another copy.
 - Delegate selected local notes through a ten-minute, single-use handoff. The recipient needs the ticket and label. Keep the Studio operator token private.
 - Import and export a [single OpenMem PMM v1 bank](verification-0.26.md) from CMA's migration panel. Review scope, conflicts, excluded items and lost metadata before moving current text.
@@ -32,3 +33,5 @@ The launcher prepares a project-local environment and opens the browser. Activat
 ## Verification by version
 
 [Studio 0.29 local deployment, history and automatic handoff](verification-0.29.md) · [Studio 0.28 workflows and limits](verification-0.28.md) · [Studio 0.27 walkthrough and checks](verification-0.27.md) · [PMM file exchange](verification-0.26.md) · [Offline bridges and coding agents](bridges.md) · [0.25 verification](verification-0.25.md) · [Studio guide · 中文](studio.md) · [Browser and provider checks](verification-0.24.md) · [Public catalog](../src/cma/catalog.json)
+
+[Fresh install and agent journey verification](verification-0.33.md).

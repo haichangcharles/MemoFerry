@@ -48,3 +48,10 @@ With [Personal Memory Benchmark](https://github.com/haichangcharles/MemoFerry/bl
 ## License
 
 [Apache License 2.0](https://github.com/haichangcharles/MemoFerry/blob/main/LICENSE) · © 2026 Haichang Li. [Component credits](https://github.com/haichangcharles/MemoFerry/blob/main/docs/sdk.md#components-and-attribution).
+
+
+## Local Studio
+
+After installation, run `memoferry studio` from your project. Create a keyed fact, connect Claude Code, then use the peer shortcut to connect Codex to the same keys. Approve each configuration and separately enable automatic handoff. The coding clients must already be installed and trusted. Git branch and engine transfers are reviewed explicitly. No model credentials are needed for local Studio itself.
+
+Existing workspaces can be opened with `memoferry studio --root ~/.opencma`. See the [verified workflow](https://github.com/haichangcharles/MemoFerry/blob/main/docs/verification-0.33.md).

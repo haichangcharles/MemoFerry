@@ -157,7 +157,7 @@ class Subscriptions(unittest.TestCase):
         links.revoke(s, main["item"])
         self.assertFalse(self.file.exists())
 
-    @unittest.skipUnless(find_spec("tomllib"), "Python 3.11+")
+    @unittest.skipUnless((find_spec("tomllib") or find_spec("tomli")), "TOML reader")
     def test_codex_preserves_comments(self):
         folder = self.project / ".codex"
         folder.mkdir()
@@ -191,7 +191,9 @@ class Subscriptions(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    find_spec("mcp") and find_spec("tomllib") and sys.platform != "win32",
+    find_spec("mcp")
+    and (find_spec("tomllib") or find_spec("tomli"))
+    and sys.platform != "win32",
     "POSIX Studio with MCP",
 )
 class Continuity(unittest.TestCase):

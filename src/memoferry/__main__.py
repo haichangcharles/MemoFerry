@@ -8,6 +8,10 @@ from cma.__main__ import main as run
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["studio"]:
+        from .studio import main as studio
+
+        return studio(argv[1:])
     if argv[:1] == ["benchmark"]:
         try:
             from pmb.cli import main as benchmark

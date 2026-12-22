@@ -9,12 +9,16 @@ parser.add_argument("--codex")
 args=parser.parse_args()
 claude=str(pathlib.Path(args.claude).resolve())
 codex=str(pathlib.Path(args.codex).resolve()) if args.codex else None
-tmp=tempfile.TemporaryDirectory(prefix="memoferry-real-clients-")
+tmp=tempfile.TemporaryDirectory(prefix="memoferry-real-clients-", dir=os.environ.get("RUNNER_TEMP"))
 root=pathlib.Path(tmp.name)
 project=root/"project"
 project.mkdir()
 home=root/"home"
 home.mkdir()
+(home/".codex").mkdir()
+(home/".claude").mkdir()
+# Explicitly trust only our newly created disposable fixture project.
+(home/".codex/config.toml").write_text("[projects."+json.dumps(str(project))+"]\ntrust_level = \"trusted\"\n")
 # Never inherit account credentials or the user's agent configuration.
 env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","TMPDIR","LD_LIBRARY_PATH") if k in os.environ}
 env.update(HOME=str(home),CODEX_HOME=str(home/".codex"),CLAUDE_CONFIG_DIR=str(home/".claude"),DISABLE_TELEMETRY="1",DISABLE_NONESSENTIAL_TRAFFIC="1",CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",NO_PROXY="127.0.0.1,localhost",ANTHROPIC_API_KEY="local-fixture",LOCAL_PROBE_KEY="local-fixture")
@@ -92,7 +96,9 @@ with Studio(root/"state-hosts3",project=project) as s:
   item=next(k for k,r in s._bindings.items() if r["client"]==client)
   a=continuity.enable(s,item);continuity.enable(s,item,a["review_id"])
  if codex:
-  listed=subprocess.run([codex,"mcp","list"],cwd=project,env=env,capture_output=True,text=True,check=True,timeout=30)
+  listed=subprocess.run([codex,"mcp","list"],cwd=project,env=env,capture_output=True,text=True,timeout=30)
+  if listed.returncode:
+   raise RuntimeError(f"Codex MCP list: {listed.stderr[-1200:]}")
   assert "enabled" in listed.stdout and any(r["link"] in listed.stdout for r in s._bindings.values() if r["client"]=="codex")
   print("Codex MCP registration visible in actual CLI",flush=True)
  previous=None

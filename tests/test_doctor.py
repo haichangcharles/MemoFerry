@@ -1,5 +1,4 @@
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,7 +57,7 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(data["repeated_servers"], 1)
             self.assertEqual(data["repeated_hooks"], 1)
             self.assertEqual(data["overlapping_events"], 1)
-            self.assertEqual(data["unverified"], int(sys.version_info < (3, 11)))
+            self.assertEqual(data["unverified"], 0)
             with Studio(project / "work", project=project) as studio:
                 self.assertEqual(studio.state()["project_check"], data)
                 self.assertNotIn("project_check", studio.catalog())

@@ -36,7 +36,7 @@ jobs:
           if project["name"] != "memoferry" or project["version"] != os.environ["VERSION"]:
               raise SystemExit("Check distribution name and version")
           if os.environ["PUBLISH"] == "true" and not (
-              project.get("license") and pathlib.Path("LICENSE").is_file()
+              project.get("license") == "Apache-2.0" and pathlib.Path("LICENSE").is_file()
           ):
               raise SystemExit("Add the approved LICENSE and project.license before publishing")
           PY
@@ -45,6 +45,20 @@ jobs:
           python -m pip install build twine
           python -m build
           python -m twine check --strict dist/*
+          python - <<'PY'
+          from pathlib import Path
+          from tarfile import open as tar
+          from zipfile import ZipFile
+          from email.parser import BytesParser
+          license_text = Path("LICENSE").read_bytes()
+          with ZipFile(next(Path("dist").glob("*.whl"))) as wheel:
+              meta = next(n for n in wheel.namelist() if n.endswith(".dist-info/METADATA"))
+              assert wheel.read(meta.removesuffix("METADATA") + "licenses/LICENSE") == license_text
+              assert BytesParser().parsebytes(wheel.read(meta))["License-Expression"] == "Apache-2.0"
+          with tar(next(Path("dist").glob("*.tar.gz"))) as src:
+              assert src.extractfile(src.getnames()[0] + "/LICENSE").read() == license_text
+          PY
+          sha256sum dist/*
           for artifact in dist/*.whl dist/*.tar.gz; do
             venv=$(mktemp -d)
             python -m venv "$venv"
@@ -74,3 +88,57 @@ jobs:
           name: distributions
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+  smoke-test:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - name: Verify the public release from a clean environment
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, time, urllib.request, urllib.error
+          from pathlib import Path
+          version = os.environ["VERSION"]
+          expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in Path("dist").iterdir()}
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(f"https://pypi.org/pypi/memoferry/{version}/json", timeout=10) as response:
+                      files = json.load(response)["urls"]
+                  if {f["filename"]: f["digests"]["sha256"] for f in files} == expected:
+                      break
+              except urllib.error.HTTPError as exc:
+                  if exc.code != 404:
+                      raise
+              time.sleep(5)
+          else:
+              raise SystemExit("PyPI artifact hashes could not be confirmed")
+          PY
+          cd "$RUNNER_TEMP"
+          python -m venv smoke
+          source smoke/bin/activate
+          python -m pip install --no-cache-dir --index-url https://pypi.org/simple "memoferry==$VERSION"
+          python -m pip check
+          memoferry --version
+          python -I - <<'PY'
+          from importlib.metadata import metadata
+          from memoferry import Memory
+          assert metadata("memoferry")["License-Expression"] == "Apache-2.0"
+          scope = dict(user_id="example", thread_id="design", key="color")
+          with Memory("project.sqlite3") as first:
+              first.add("Use red.", **scope)
+              first.add("Use black.", **scope)
+          with Memory("project.sqlite3") as second:
+              assert "black" in second.search("Color?", version="current", **scope)["context"]
+              assert "red" in second.search("Color?", version="original", **scope)["context"]
+          PY

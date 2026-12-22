@@ -12,3 +12,4 @@
 !src/memoferry/
 !src/memoferry/*.py
 !PYPI.md
+!LICENSE

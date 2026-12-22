@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+- License MemoFerry under Apache 2.0 and include license metadata and text in both distributions.
+- Document cross-agent handoffs, session continuity, local workspace branching and support for multiple memory engines. Include a two-session SQLite example on PyPI.
+- Add clean-environment checks for the published wheel. No database migration is required.
+
 ## 0.31.0
 
 - Compare the local SDK with Recent and Keyword using [Personal Memory Benchmark](docs/pmb.md). Use `memoferry benchmark` or `pmb evaluate --engine memoferry` with PMB 0.3+. The standalone `memoferry-pmb` adapter also works with PMB 0.2.

@@ -2,11 +2,13 @@
 
 # MemoFerry
 
-**Memory routing for AI agents.** Connect several memory engines through one Python API. Run the same query against each engine, inspect what comes back, and choose which version of a fact the agent sees.
+**A Git-style Agent Context Runtime for multiple memory engines.** Carry project context across agents and sessions. Branch a workspace, inspect what changed, merge selected decisions, or restore a checkpoint.
 
 [Website](https://memoferry.charlesli2002.chatgpt.site/) · [简体中文](README.zh-CN.md) · [Python SDK](docs/sdk.md) · [Studio](docs/studio-en.md) · [Provider guide](docs/provider-guide.md) · [Changelog](CHANGELOG.md)
 
-Use an engine’s native search on its own, or add CMA to select and format the results for your agent.
+- **Across agents and sessions** · Share selected project facts with Claude Code and Codex. Resume work in a new session with the approved context.
+- **Version control** · Use [Studio](docs/studio-en.md) to compare branches and review conflicts before a three-way merge. Branches and merges operate on local workspaces.
+- **Multiple engines** · Connect Mem0, Hindsight, EverMemOS or a [provider plugin](docs/provider-guide.md). Choose native retrieval or add CMA. Switching engines leaves the original data in place.
 
 ## Quickstart
 
@@ -17,7 +19,7 @@ Install the GitHub wheel in a fresh virtual environment. The short command `pip 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.31.0/memoferry-0.31.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.32.0/memoferry-0.32.0-py3-none-any.whl
 memoferry --version
 ```
 
@@ -97,6 +99,6 @@ Use Python 3.12, Git and a running local model for managed Hindsight or EverMemO
 
 Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/MemoFerry/issues), include the Python version, provider version and a minimal example with private content removed.
 
-**0.31.0** · [Wheel](packages/0.31.0/memoferry-0.31.0-py3-none-any.whl) · [Source archive](packages/0.31.0/memoferry-0.31.0.tar.gz) · [Checksums](packages/0.31.0/SHA256SUMS) · [Website source](website/)
+**0.32.0** · [Wheel](packages/0.32.0/memoferry-0.32.0-py3-none-any.whl) · [Source archive](packages/0.32.0/memoferry-0.32.0.tar.gz) · [Checksums](packages/0.32.0/SHA256SUMS) · [Website source](website/)
 
-The project license is pending. See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).
+[Apache License 2.0](LICENSE) · © 2026 Haichang Li. Website fonts retain their [SIL Open Font Licenses](website/fonts/). See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).

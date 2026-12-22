@@ -36,9 +36,9 @@ function language(){
  document.documentElement.lang=cn?'zh-CN':'en'
  $('language').textContent=cn?'English':'中文'
  $('language').lang=cn?'en':'zh-CN'
- document.querySelector('h1').innerHTML=cn?'为 AI Agent<br>选择记忆引擎':'Memory routing<br>for AI agents'
+ document.querySelector('h1').innerHTML=cn?'Git 式 Agent<br>上下文运行时':'Git-style Agent<br>Context Runtime'
  document.querySelector('h1').lang=cn?'zh-CN':'en'
- document.title=cn?'MemoFerry · AI Agent 记忆路由框架':'MemoFerry · Memory routing for AI agents'
+ document.title=cn?'MemoFerry · Git 式 Agent 上下文运行时':'MemoFerry · Git-style Agent Context Runtime'
  for(const el of translated) el.textContent=el.dataset[cn?'cn':'en']
  setup(active)
 }

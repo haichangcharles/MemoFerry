@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="MemoFerry is a local Python router and workbench for agent memory. Connect different engines, compare retrieval and keep versioned records.">
+<meta name="description" content="MemoFerry is a Git-style Agent Context Runtime. Branch and merge context across agents and sessions with support for multiple memory engines.">
 <meta name="theme-color" content="#fbf9f2">
-<title>MemoFerry · Memory routing for AI agents</title>
+<title>MemoFerry · Git-style Agent Context Runtime</title>
 <link rel="canonical" href="https://memoferry.charlesli2002.chatgpt.site/">
 <meta property="og:site_name" content="MemoFerry">
-<meta property="og:title" content="MemoFerry · Memory routing for AI agents">
+<meta property="og:title" content="MemoFerry · Git-style Agent Context Runtime">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://memoferry.charlesli2002.chatgpt.site/">
-<meta property="og:description" content="Connect memory engines through one Python API. Compare what they recall and keep a local history you can restore.">
+<meta property="og:description" content="Carry project context across agents and sessions. Compare branches, merge decisions and connect multiple memory engines.">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/Jost-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin>
@@ -28,9 +28,9 @@
 <main class="wrap" id="top">
 <section class="hero">
 <div>
-<a class="version" href="https://github.com/haichangcharles/MemoFerry/blob/main/CHANGELOG.md"><span>v0.31.0</span><span data-cn="更新记录">Release notes</span></a>
-<h1 lang="en">Memory routing<br>for AI agents</h1>
-<p data-cn="用一套 Python API 接入多种记忆引擎。在本机比较召回结果，切换引擎时保留可恢复的历史版本。">Connect memory engines through one Python API. Compare what they recall and keep a local history you can restore when you switch.</p>
+<a class="version" href="https://github.com/haichangcharles/MemoFerry/blob/main/CHANGELOG.md"><span>v0.32.0</span><span data-cn="更新记录">Release notes</span></a>
+<h1 lang="en">Git-style Agent<br>Context Runtime</h1>
+<p data-cn="让不同 Agent 在新会话里接着做同一个项目。为上下文创建分支、比较差异、合并决策，按需切换记忆引擎。">Carry project context across agents and sessions. Compare branches, merge decisions, and switch between memory engines.</p>
 <div class="actions"><a class="primary" href="#start"><span data-cn="开始使用">Get started</span><svg viewBox="0 0 24 16" width="21" height="14" aria-hidden="true"><path d="M1 8h21m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></a><a href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/studio.md" data-cn="Studio 使用指南">Studio guide</a></div>
 </div>
 <img class="ship" src="ferry.svg" width="640" height="425" alt="A ferry entering a harbour, with a lighthouse on the far shore.">
@@ -73,8 +73,8 @@ scope = dict(user_id=<i>"alice"</i>, thread_id=<i>"poster"</i>, key=<i>"color"</
 <tr><th><a href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/providers-native.md">MemCog</a></th><td data-cn="本机文件库">Local files</td><td data-cn="读取本地记忆，用本机模型写入。">Read files and write with a local model.</td></tr>
 </tbody></table>
 <p class="note" data-cn="本机部署 Hindsight 和 EverMemOS 需要 Python 3.12、Git 和已启动的兼容模型。归档能恢复的内容取决于来源开放的数据。">Managed Hindsight and EverMemOS require Python 3.12, Git and a running local model. Archives can preserve only what each source exposes.</p>
-<div class="links"><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/pmb.md" data-cn="评测自己的对话">Benchmark your history</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/provider-guide.md" data-cn="开发独立插件">Build a provider</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/verification-0.29.md" data-cn="迁移与回退">Migration and rollback</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/router.md" data-cn="路由 API">Router API</a></div>
+<div class="links"><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/LICENSE">Apache 2.0</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/pmb.md" data-cn="评测自己的对话">Benchmark your history</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/provider-guide.md" data-cn="开发独立插件">Build a provider</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/verification-0.29.md" data-cn="迁移与回退">Migration and rollback</a><a class="line" href="https://github.com/haichangcharles/MemoFerry/blob/main/docs/router.md" data-cn="路由 API">Router API</a></div>
 </section>
 </main>
-<footer><div class="wrap"><a class="brand" href="#top"><img src="wordmark.svg" alt="MemoFerry" width="166" height="40"></a><span data-cn="面向 AI Agent 的记忆路由框架">Memory routing for AI agents</span><a href="https://github.com/haichangcharles/MemoFerry/issues" data-cn="报告问题">Report an issue</a></div></footer>
+<footer><div class="wrap"><a class="brand" href="#top"><img src="wordmark.svg" alt="MemoFerry" width="166" height="40"></a><span data-cn="跨 Agent、跨会话的 Git 式上下文运行时">Git-style Agent Context Runtime</span><a href="https://github.com/haichangcharles/MemoFerry/issues" data-cn="报告问题">Report an issue</a></div></footer>
 </body></html>

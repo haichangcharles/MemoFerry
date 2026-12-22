@@ -253,6 +253,8 @@ The retriever implements LangChain's sync and async interface and returns at mos
 
 ## Components and attribution
 
+MemoFerry is licensed under [Apache 2.0](../LICENSE). The website bundles [IBM Plex](../website/fonts/OFL.txt) and [Jost](../website/fonts/OFL-jost.txt) under the SIL Open Font License. Third-party packages and separately provisioned services keep their own licenses.
+
 - Python's sqlite3 calls [SQLite FTS5](https://sqlite.org/fts5.html) directly. [PyStemmer](https://github.com/snowballstem/pystemmer) supplies Snowball stemming. [LangChain Core](https://github.com/langchain-ai/langchain/tree/master/libs/core) supplies the optional BaseRetriever, Document and InMemoryVectorStore classes.
 - [Mem0](https://github.com/mem0ai/mem0) informed the add/search API. [LangGraph](https://github.com/langchain-ai/langgraph) informed the scope design. Optional adapters call those packages directly through caller-owned clients. No external server or source tree is bundled.
 - The ranking extra uses [rank-bm25](https://github.com/dorianbrown/rank_bm25) and [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) through their Python APIs.

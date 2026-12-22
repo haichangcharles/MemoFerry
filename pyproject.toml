@@ -1,11 +1,21 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "memoferry"
-version = "0.31.0"
-description = "MemoFerry routes agent memory across providers and tracks revisions locally"
+version = "0.32.0"
+description = "A Git-style Agent Context Runtime across agents, sessions, and memory engines"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Haichang Li"}]
+keywords = ["agent-context", "agent-memory", "version-control", "multi-agent", "context-management"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Version Control",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 readme = "PYPI.md"
 requires-python = ">=3.10"
 dependencies = ["PyStemmer==3.2.1"]

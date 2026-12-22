@@ -1,10 +1,10 @@
 # Releasing MemoFerry
 
-The GitHub builds are available from [packages](../packages/). The first PyPI upload requires a maintainer license decision and a publisher registered with PyPI. A dry run never uploads packages.
+The GitHub builds are available from [packages](../packages/). The PyPI workflow uses GitHub OIDC and the `pypi` environment. A dry run never uploads packages.
 
 ## One-time setup
 
-1. Review component attribution, example plugins and font licenses. Commit the approved `LICENSE` file and set `project.license` in `pyproject.toml`. Update the license statements in both READMEs. Rebuild the distributions after this change.
+1. Verify that the `Apache-2.0` metadata and [license](../LICENSE) are present in both distributions. Preserve third-party notices including the website font licenses.
 2. Configure a GitHub environment named [pypi](https://github.com/haichangcharles/MemoFerry/settings/environments) with protection for `main` and a reviewer where available.
 3. In [PyPI account publishing](https://pypi.org/manage/account/publishing/) add a pending GitHub publisher with the exact fields below. If the project exists under your control, add the publisher in the project's publishing settings instead. A pending publisher does not reserve a name. No API token is needed.
 

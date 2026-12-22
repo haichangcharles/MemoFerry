@@ -2,11 +2,13 @@
 
 # MemoFerry
 
-**面向 AI Agent 的记忆路由框架。** 用一套 Python 接口接入多个记忆引擎，比较同一个问题在不同引擎下的召回结果，并决定 Agent 应该读取哪个版本的记忆。
+**MemoFerry 是跨 Agent、跨会话的 Git 式上下文运行时（Agent Context Runtime），支持多种记忆引擎。** 你可以为同一项目开辟不同分支，查看上下文差异，合并选定的决策，或回到之前的检查点。
 
 [官网](https://memoferry.charlesli2002.chatgpt.site/?lang=zh) · [English](README.md) · [工作台](docs/studio.md) · [Python SDK](docs/sdk.md) · [插件开发](docs/provider-guide.md) · [版本说明](docs/zh.md)
 
-你可以直接使用引擎的原生检索，也可以用 CMA 筛选和组织返回给 Agent 的上下文。
+- **跨 Agent、跨会话接续** · 把指定的项目事实授权给 Claude Code 和 Codex，在新会话中继续工作。
+- **Git 式版本管理** · 在[工作台](docs/studio.md)对比本地工作区的分支，逐项处理冲突，再执行三方合并。
+- **多引擎支持** · 接入 Mem0、Hindsight、EverMemOS 或[第三方插件](docs/provider-guide.md)，选择原生检索或 CMA 混合模式。切换引擎时保留源数据。
 
 ## 快速开始
 
@@ -17,7 +19,7 @@
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.31.0/memoferry-0.31.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.32.0/memoferry-0.32.0-py3-none-any.whl
 memoferry --version
 ```
 
@@ -97,6 +99,6 @@ memoferry benchmark -i conversations.json -d runs/personal --budget 1024
 
 安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/MemoFerry/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
 
-**0.31.0** · [安装包与校验值](packages/0.31.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+**0.32.0** · [安装包与校验值](packages/0.32.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
 
-项目许可证待确定。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。
+本项目采用 [Apache License 2.0](LICENSE)，© 2026 Haichang Li。官网字体保留各自的 [SIL Open Font License](website/fonts/)。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

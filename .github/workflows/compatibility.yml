@@ -98,3 +98,23 @@ jobs:
           curl --fail http://127.0.0.1:8765/health
           curl --fail http://127.0.0.1:8765/ | grep -q 'Context Map'
           docker compose down
+  personal-memory-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: haichangcharles/Personal-Memory-Benchmark
+          ref: 8d4ad376c10f3a4c61a1246f0194f30dafb92838
+          path: benchmark
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install . ./benchmark
+          python -m pip check
+          python examples/verify_pmb.py benchmark/examples/demo.jsonl

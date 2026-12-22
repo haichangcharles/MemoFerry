@@ -17,7 +17,7 @@ Install the GitHub wheel in a fresh virtual environment. The short command `pip 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.30.0/memoferry-0.30.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.31.0/memoferry-0.31.0-py3-none-any.whl
 memoferry --version
 ```
 
@@ -67,6 +67,15 @@ with Client(engine="otter", user_id="alice") as m:
 
 A route change leaves the source store in place. The `/cma` suffix applies CMA to a retrieved page. To keep an independent copy, [review the export and restore options](docs/verification-0.29.md). A provider can only export the records and metadata its API exposes.
 
+## Evaluate your chat history
+
+Install [Personal Memory Benchmark](https://github.com/haichangcharles/Personal-Memory-Benchmark) in the same environment to compare MemoFerry, Recent and Keyword on one frozen dataset. The default run stays local. [Results and limitations](docs/pmb.md)
+
+```bash
+python -m pip install git+https://github.com/haichangcharles/Personal-Memory-Benchmark.git
+memoferry benchmark -i conversations.json -d runs/personal --budget 1024
+```
+
 ## Use Studio
 
 [Download and unzip the repository](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip) or use the checkout above. Run `python3 start_studio.py` at the project root. On macOS you can also open **Start.command**. The first launch installs dependencies in a separate environment.
@@ -88,6 +97,6 @@ Use Python 3.12, Git and a running local model for managed Hindsight or EverMemO
 
 Run `python -m unittest discover -s tests` in the installed environment. Some integrations require extras. See the [compatibility workflow](.github/workflows/compatibility.yml) for the full matrix. When [reporting an issue](https://github.com/haichangcharles/MemoFerry/issues), include the Python version, provider version and a minimal example with private content removed.
 
-**0.30.0** · [Wheel](packages/0.30.0/memoferry-0.30.0-py3-none-any.whl) · [Source archive](packages/0.30.0/memoferry-0.30.0.tar.gz) · [Checksums](packages/0.30.0/SHA256SUMS) · [Website source](website/)
+**0.31.0** · [Wheel](packages/0.31.0/memoferry-0.31.0-py3-none-any.whl) · [Source archive](packages/0.31.0/memoferry-0.31.0.tar.gz) · [Checksums](packages/0.31.0/SHA256SUMS) · [Website source](website/)
 
 The project license is pending. See [component attribution](docs/sdk.md#components-and-attribution) and the [release checklist](docs/release.md).

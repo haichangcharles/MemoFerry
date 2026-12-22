@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0
+
+- Compare the local SDK with Recent and Keyword using [Personal Memory Benchmark](docs/pmb.md). Use `memoferry benchmark` or `pmb evaluate --engine memoferry` with PMB 0.3+. The standalone `memoferry-pmb` adapter also works with PMB 0.2.
+- Preserve source IDs across revisions and isolate replay in memory per query. PMB stays optional. No storage or reader migration is required.
+
 ## 0.30.0
 
 - Package the SDK as `memoferry`. Add `memoferry --version` and `python -m memoferry`. Keep the existing CLI and Python API.

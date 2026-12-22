@@ -17,7 +17,7 @@
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.30.0/memoferry-0.30.0-py3-none-any.whl
+python -m pip install https://raw.githubusercontent.com/haichangcharles/MemoFerry/main/packages/0.31.0/memoferry-0.31.0-py3-none-any.whl
 memoferry --version
 ```
 
@@ -67,6 +67,15 @@ with Client(engine="otter", user_id="alice") as m:
 
 切换路由会保留原有数据。`/cma` 只处理引擎返回的一页结果。如果需要一份独立副本，请先[预览迁移范围与恢复方式](docs/verification-0.29.md)。源引擎没有开放的历史和元数据无法从接口恢复。
 
+## 用自己的聊天记录评测
+
+在同一环境安装 [Personal Memory Benchmark](https://github.com/haichangcharles/Personal-Memory-Benchmark)，用同一组题比较 MemoFerry、最近消息和关键词检索。默认在本地运行。[评测说明与示例结果](docs/pmb.md)
+
+```bash
+python -m pip install git+https://github.com/haichangcharles/Personal-Memory-Benchmark.git
+memoferry benchmark -i conversations.json -d runs/personal --budget 1024
+```
+
 ## 打开工作台
 
 在仓库根目录运行 `python3 start_studio.py`。也可以[下载压缩包](https://github.com/haichangcharles/MemoFerry/archive/refs/heads/main.zip)，在 macOS 上解压后打开 **Start.command**。首次启动会单独创建环境并安装依赖。
@@ -88,6 +97,6 @@ with Client(engine="otter", user_id="alice") as m:
 
 安装后运行 `python -m unittest discover -s tests`。可选集成需要额外依赖，详见[兼容性测试](.github/workflows/compatibility.yml)。[报告问题](https://github.com/haichangcharles/MemoFerry/issues)时请附上 Python 版本、引擎版本和脱敏后的最小示例。
 
-**0.30.0** · [安装包与校验值](packages/0.30.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
+**0.31.0** · [安装包与校验值](packages/0.31.0/) · [官网源码](website/) · [更新记录](CHANGELOG.md)
 
 项目许可证待确定。参见[组件来源](docs/sdk.md#components-and-attribution)与[发布清单](docs/release.md)。

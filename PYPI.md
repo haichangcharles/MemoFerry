@@ -35,3 +35,5 @@ Use a path such as `"poster.sqlite3"` to keep the history across runs. Assign di
 The SDK also exposes `Client`, `AsyncMemory` and `MemoryRouter`. See the [provider guide](https://github.com/haichangcharles/MemoFerry/blob/main/docs/provider-guide.md) and [Studio walkthrough](https://github.com/haichangcharles/MemoFerry/blob/main/docs/studio-en.md) for additional setup.
 
 Use a separate virtual environment from other distributions providing the `cma` module. Read the [upgrade guide](https://github.com/haichangcharles/MemoFerry/blob/main/docs/upgrade.md) before opening an existing database.
+
+With [Personal Memory Benchmark](https://github.com/haichangcharles/MemoFerry/blob/main/docs/pmb.md) installed, run `memoferry benchmark -i conversations.json -d runs/personal` to compare local retrieval strategies.

@@ -36,7 +36,7 @@ function language(){
  document.documentElement.lang=cn?'zh-CN':'en'
  $('language').textContent=cn?'English':'中文'
  $('language').lang=cn?'en':'zh-CN'
- document.querySelector('h1').innerHTML=cn?'为 AI Agent<br>选择记忆引擎<span>。</span>':'Memory routing<br>for AI agents<span>.</span>'
+ document.querySelector('h1').innerHTML=cn?'为 AI Agent<br>选择记忆引擎':'Memory routing<br>for AI agents'
  document.querySelector('h1').lang=cn?'zh-CN':'en'
  document.title=cn?'MemoFerry · AI Agent 记忆路由框架':'MemoFerry · Memory routing for AI agents'
  for(const el of translated) el.textContent=el.dataset[cn?'cn':'en']
